@@ -20,10 +20,6 @@
         @if($isZonal)<a href="{{ route('zonal.digital.index') }}" class="zems-btn-header">← School overview</a>@endif
     </div>
 
-    <div class="zems-card-base p-4 sm:p-6 flex flex-wrap justify-between gap-3 text-sm">
-        <div><span class="font-bold">{{ $school->eduDivision ?: 'Division not recorded' }}</span><span class="text-slate-500"> · {{ $school->schoolType ?: 'School type not recorded' }} · Grades {{ $school->gradeStart ?? '?' }}–{{ $school->gradeEnd ?? '?' }}</span></div>
-        <span class="{{ $report ? 'text-emerald-700' : 'text-amber-700' }} font-semibold">{{ $report ? 'Last saved '.$report->updated_at->format('d M Y, H:i') : 'Not yet reported' }}</span>
-    </div>
     @if(session('success'))<div role="status" class="p-4 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800">{{ session('success') }}</div>@endif
     @if($errors->any())
     <div role="alert" class="p-4 rounded-xl border border-rose-200 bg-rose-50 text-rose-800">
@@ -38,18 +34,8 @@
         @method('PUT')
         <input type="hidden" name="version" value="{{ old('version', $report?->version ?? 0) }}">
 
-        <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="report-heading">
-            <div><h2 id="report-heading" class="text-lg font-bold text-slate-900">01 · Report details</h2><p class="text-sm text-slate-500 mt-1">Enter a current school-level assessment. Leave student counts blank if they have not been verified.</p></div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <x-digital-field name="surveyDate" label="Data accurate as of" type="date" :value="$report?->surveyDate?->format('Y-m-d') ?? now()->format('Y-m-d')" :required="true" :max="now()->format('Y-m-d')" />
-                <x-digital-field name="reporterName" label="Prepared / verified by" :value="$report?->reporterName ?? auth()->user()->name" :required="true" maxlength="191" />
-                <x-digital-field name="secondaryStudents" label="Secondary students (Grades 6–13)" type="number" :value="$report?->secondaryStudents" min="0" max="100000" />
-                <x-digital-field name="grade6Students" label="Grade 6 students" type="number" :value="$report?->grade6Students" min="0" max="100000" />
-            </div>
-        </section>
-
         <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="devices-heading">
-            <div><h2 id="devices-heading" class="text-lg font-bold text-slate-900">02 · Devices & equipment needs</h2><p class="text-sm text-slate-500 mt-1">Review every count before saving. Enter 0 when none are present. “To repair / replace” is a subset of “Not working”; “Additional needed” means new units beyond current stock.</p></div>
+            <div><h2 id="devices-heading" class="text-lg font-bold text-slate-900">01 · Devices & equipment needs</h2><p class="text-sm text-slate-500 mt-1">Review every count before saving. Enter 0 when none are present. “To repair / replace” is a subset of “Not working”; “Additional needed” means new units beyond current stock.</p></div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm border-collapse">
                     <caption class="sr-only">Digital device inventory, condition and additional requirements</caption>
@@ -75,7 +61,7 @@
         </section>
 
         <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="facilities-heading">
-            <div><h2 id="facilities-heading" class="text-lg font-bold text-slate-900">03 · Computer lab & smart facilities</h2><p class="text-sm text-slate-500 mt-1">Record both the existing facilities and the school's remaining requirements.</p></div>
+            <div><h2 id="facilities-heading" class="text-lg font-bold text-slate-900">02 · Computer lab & smart facilities</h2><p class="text-sm text-slate-500 mt-1">Record both the existing facilities and the school's remaining requirements.</p></div>
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                 <x-digital-select name="labStatus" label="Has a computer lab / current condition" :value="$report?->labStatus" :options="Digital::LAB" />
                 <x-digital-select name="labNeeded" label="Does the school require a computer lab?" :value="$report ? (int) $report->labNeeded : null" :options="[1 => 'Yes', 0 => 'No']" />
@@ -98,7 +84,7 @@
         </section>
 
         <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="network-heading">
-            <div><h2 id="network-heading" class="text-lg font-bold text-slate-900">04 · Network & internet</h2><p class="text-sm text-slate-500 mt-1">Record each installed connection separately, including inactive connections. Monthly fees are in LKR.</p></div>
+            <div><h2 id="network-heading" class="text-lg font-bold text-slate-900">03 · Network & internet</h2><p class="text-sm text-slate-500 mt-1">Record each installed connection separately, including inactive connections. Monthly fees are in LKR.</p></div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <x-digital-select name="internetStatus" label="Current internet connectivity" :value="$report?->internetStatus" :options="Digital::INTERNET" x-model="internetState" @change="if (['none', 'unknown'].includes(internetState)) connectionRows = []" />
                 <x-digital-select name="lanStatus" label="Internal wired network (LAN)" :value="$report?->lanStatus" :options="Digital::NETWORK" />
@@ -123,7 +109,7 @@
         </section>
 
         <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="needs-heading">
-            <h2 id="needs-heading" class="text-lg font-bold text-slate-900">05 · Priorities & remarks</h2>
+            <h2 id="needs-heading" class="text-lg font-bold text-slate-900">04 · Priorities & remarks</h2>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div><label for="priorityNeeds" class="zems-input-label">Priority needs / planned improvements</label><textarea id="priorityNeeds" name="priorityNeeds" rows="4" maxlength="5000" class="zems-input" placeholder="Describe equipment, lab or connectivity priorities...">{{ old('priorityNeeds', $report?->priorityNeeds) }}</textarea></div>
                 <div><label for="notes" class="zems-input-label">Additional remarks</label><textarea id="notes" name="notes" rows="4" maxlength="10000" class="zems-input" placeholder="Funding, maintenance issues, special circumstances...">{{ old('notes', $report?->notes) }}</textarea></div>

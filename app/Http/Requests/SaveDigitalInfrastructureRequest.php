@@ -17,10 +17,6 @@ class SaveDigitalInfrastructureRequest extends FormRequest
     {
         $rules = [
             'version' => 'required|integer|min:0',
-            'surveyDate' => 'required|date_format:Y-m-d|before_or_equal:today',
-            'reporterName' => 'required|string|max:191',
-            'secondaryStudents' => 'nullable|integer|min:0|max:100000',
-            'grade6Students' => 'nullable|integer|min:0|max:100000',
             'inventory' => ['required', 'array:'.implode(',', array_keys(Digital::inventoryTypes()))],
             'deviceSufficiency' => ['required', Rule::in(['sufficient', 'insufficient'])],
             'labStatus' => ['required', Rule::in(array_keys(Digital::LAB))],
@@ -34,7 +30,7 @@ class SaveDigitalInfrastructureRequest extends FormRequest
             'maintenanceWorkshopsBefore' => 'required|integer|min:0|max:100000',
             'teachingClassrooms' => 'required|integer|min:0|max:10000',
             'learningClassrooms' => 'required|integer|min:0|max:10000',
-            'lastMaintenanceDate' => 'nullable|date_format:Y-m-d|before_or_equal:surveyDate',
+            'lastMaintenanceDate' => 'nullable|date_format:Y-m-d|before_or_equal:today',
             'internetStatus' => ['required', Rule::in(array_keys(Digital::INTERNET))],
             'connections' => 'nullable|array|max:10',
             'connections.*' => 'array:type,provider,capacity,monthlyFee,speedMbps',
@@ -85,10 +81,6 @@ class SaveDigitalInfrastructureRequest extends FormRequest
             $additional = collect($this->input('inventory'))->sum('needed');
             if ($additional > 0 && $this->input('deviceSufficiency') === 'sufficient') {
                 $validator->errors()->add('deviceSufficiency', 'Select insufficient devices when additional equipment is required.');
-            }
-            if ($this->filled('grade6Students') && $this->filled('secondaryStudents')
-                && (int) $this->input('grade6Students') > (int) $this->input('secondaryStudents')) {
-                $validator->errors()->add('grade6Students', 'Grade 6 students cannot exceed the secondary student count.');
             }
             $connections = $this->input('connections', []) ?? [];
             if (in_array($this->input('internetStatus'), ['active', 'inactive', 'intermittent'], true) && count($connections) === 0) {

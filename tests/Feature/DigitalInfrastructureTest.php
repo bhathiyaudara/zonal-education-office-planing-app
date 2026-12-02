@@ -117,6 +117,32 @@ class DigitalInfrastructureTest extends TestCase
         $this->get(route('zonal.digital.export'))->assertRedirect(route('dashboard'));
     }
 
+    public function test_simplified_form_saves_without_report_details_and_preserves_historical_student_counts(): void
+    {
+        $this->signIn(User::ROLE_SCHOOL_ADMIN, 'a');
+        $form = $this->get(route('school.digital'))->assertOk();
+        foreach (['surveyDate', 'reporterName', 'secondaryStudents', 'grade6Students'] as $field) {
+            $form->assertDontSee('name="'.$field.'"', false);
+        }
+        $form->assertDontSee('Grades 1')->assertDontSee('Not yet reported')->assertDontSee('Report details');
+        $data = $this->payload();
+        unset($data['surveyDate'], $data['reporterName'], $data['secondaryStudents'], $data['grade6Students']);
+        $this->put(route('school.digital.update'), $data)->assertSessionHasNoErrors();
+        $report = Digital::firstOrFail();
+        $this->assertSame(now()->format('Y-m-d'), $report->surveyDate->format('Y-m-d'));
+        $this->assertSame('Test Admin', $report->reporterName);
+        $this->assertNull($report->secondaryStudents);
+        $report->update(['secondaryStudents' => 200, 'grade6Students' => 40]);
+        $data['version'] = 1;
+        $data['reporterName'] = 'Forged reporter';
+        $data['secondaryStudents'] = 999;
+        $data['surveyDate'] = '2099-01-01';
+        $this->put(route('school.digital.update'), $data)->assertSessionHasNoErrors();
+        $this->assertSame('Test Admin', $report->fresh()->reporterName);
+        $this->assertEquals(200, $report->fresh()->secondaryStudents);
+        $this->assertEquals(40, $report->fresh()->grade6Students);
+    }
+
     public function test_guests_teachers_and_unassigned_accounts_cannot_collect_reports(): void
     {
         $this->signIn(User::ROLE_TEACHER, 'a');
@@ -148,14 +174,13 @@ class DigitalInfrastructureTest extends TestCase
             'other equipment repair exceeds faulty' => ['inventory.otherEquipment.repair', 1],
             'fractional count' => ['inventory.tablets.working', 1.5],
             'repair exceeds faulty' => ['inventory.laptops.repair', 1],
-            'future survey' => ['surveyDate', '2099-01-01'],
+            'future maintenance' => ['lastMaintenanceDate', '2099-01-01'],
             'invalid status' => ['deviceSufficiency', 'perhaps'],
             'missing answer' => ['labNeeded', ''],
-            'grade six exceeds secondary' => ['grade6Students', 201],
             'negative cost' => ['repairCost', -10],
             'active connection missing' => ['internetStatus', 'active'],
             'unknown inventory type' => ['inventory.injected.working', 2],
-            'invalid date format' => ['surveyDate', 'not-a-date'],
+            'invalid maintenance date format' => ['lastMaintenanceDate', 'not-a-date'],
         ];
     }
 
@@ -290,7 +315,7 @@ class DigitalInfrastructureTest extends TestCase
         $response = $this->get(route('zonal.digital.index'))->assertOk();
         $this->assertSame(2, $response->viewData('counts')['unreported']);
         $this->assertSame(0, $response->viewData('counts')['no_devices']);
-        $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertSee('Not yet reported')->assertSee('Save infrastructure report');
+        $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertDontSee('Not yet reported')->assertDontSee('Report details')->assertSee('Save infrastructure report');
         $this->get(route('zonal.digital.index', ['need' => 'invented']))->assertRedirect()->assertSessionHasErrors('need');
     }
 }

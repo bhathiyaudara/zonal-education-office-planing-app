@@ -4,7 +4,7 @@ Zonal administrators use **Manage Schools → Digital Infrastructure** at `/dash
 
 ## Collection
 
-Each school has one current report, with an assessment date, preparer's name, optional secondary/Grade 6 student counts, and the last saved time. Every save records its before/after values and actor in the audit log. Concurrent edits are rejected rather than silently overwriting a newer report.
+Each school has one current report. The form starts with devices and equipment; it omits the division/type/grade strip, reporting-status strip, and report-details section. Each save automatically records today's date and the signed-in user's name, alongside its before/after values and actor in the audit log. Previously collected student counts remain stored, but are no longer collected by this form. Concurrent edits are rejected rather than silently overwriting a newer report.
 
 The form captures:
 
@@ -15,7 +15,7 @@ The form captures:
 - Internet status, up to ten connections with type/provider/allowance/monthly fee/speed, and wired LAN/Wi-Fi availability and working status.
 - Priority needs and remarks.
 
-Zero means a verified absence. Equipment counts start at zero and must be reviewed before submission. Student counts may remain blank when unknown. A school without a saved report is **Not yet reported**; it is never included in zero-device, missing-smartboard, lab-need, or connectivity-need counts.
+Zero means a verified absence. Equipment counts start at zero and must be reviewed before submission. On the zonal overview, a school without a saved report is **Not yet reported**; it is never included in zero-device, missing-smartboard, lab-need, or connectivity-need counts.
 
 Repair/replacement counts are a subset of faulty stock. Additional required counts describe new equipment beyond the existing stock, and require an insufficient-device assessment. Each unit must be counted once: a monitor is not a desktop, and an Idea Hub board is included in the smartboard count.
 

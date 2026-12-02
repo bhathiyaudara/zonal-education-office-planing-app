@@ -120,6 +120,8 @@ class DigitalInfrastructureController extends Controller
                 throw ValidationException::withMessages(['version' => 'This report was updated by another user. Copy your changes, reload the saved report, and try again.']);
             }
             $before = $report?->toArray();
+            $data['surveyDate'] = now()->format('Y-m-d');
+            $data['reporterName'] = $request->user()->name;
             $data['connections'] = array_values($data['connections'] ?? []);
             $data['version'] = ($report?->version ?? 0) + 1;
             $data['updatedBy'] = $request->user()->id;
