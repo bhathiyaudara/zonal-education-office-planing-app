@@ -128,6 +128,9 @@ class TeacherController extends Controller
         $targetRole = $isPrincipal ? User::ROLE_SCHOOL_ADMIN : User::ROLE_TEACHER;
 
         $userEmail = $request->input('email') ?: ($nic . '@wilgamuwa.com');
+        if (!$request->filled('email') && User::where('email', $userEmail)->exists()) {
+            $userEmail = $nic . '.' . strtolower(Str::random(4)) . '@wilgamuwa.com';
+        }
         $user = User::create([
             'name' => $fullName ?: $nameWithInitials,
             'email' => $userEmail,
