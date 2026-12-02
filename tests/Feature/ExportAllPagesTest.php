@@ -20,6 +20,32 @@ class ExportAllPagesTest extends TestCase
     private User $zonalAdmin;
     private User $schoolAdmin;
 
+    public function test_school_add_teacher_form_renders_with_empty_identity_fields_and_assigned_school(): void
+    {
+        $this->school1->update(['censusNo' => \App\Services\TeacherOptions::schools()[0]['censusNo']]);
+        $response = $this->actingAs($this->schoolAdmin)->get(route('school.teachers.create'))->assertOk();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($dom);
+        foreach (['full_name', 'date_of_birth', 'mobile'] as $name) {
+            $this->assertSame('', $xpath->evaluate('string(//input[@name="'.$name.'"]/@value)'), $name);
+        }
+        $this->assertSame($this->school1->censusNo, $xpath->evaluate('string(//select[@name="census_no"]/option[@selected]/@value)'));
+        $response->assertSee('Save Teacher Details');
+    }
+
+    public function test_shared_teacher_form_keeps_alias_values_dates_and_old_input(): void
+    {
+        $teacher = new Teacher(['fullName' => 'Example Teacher', 'dateOfBirth' => '1985-04-12', 'phone' => '0700000000']);
+        $this->withViewErrors([]);
+        $this->view('dashboard.zonal.teachers.form_fields', ['teacher' => $teacher, 'options' => []])
+            ->assertSee('value="Example Teacher"', false)->assertSee('value="1985-04-12"', false)
+            ->assertSee('value="0700000000"', false);
+        $this->withSession(['_old_input' => ['full_name' => 'Entered Name', 'mobile' => '0711111111']]);
+        $this->actingAs($this->schoolAdmin)->get(route('school.teachers.create'))->assertOk()
+            ->assertSee('value="Entered Name"', false)->assertSee('value="0711111111"', false);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

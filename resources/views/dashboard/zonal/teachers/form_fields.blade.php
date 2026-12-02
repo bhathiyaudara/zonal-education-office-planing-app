@@ -15,14 +15,17 @@
             return $t->form_data[$key];
         }
         // Aliases
-        if ($key === 'full_name') return $t->fullName;
-        if ($key === 'date_of_birth' && $t->dateOfBirth) return $t->dateOfBirth->format('Y-m-d');
-        if ($key === 'mobile') return $t->phone;
-        if ($key === 'marital') return $t->maritalStatus;
-        if ($key === 'class') return $t->class_grade;
-        if ($key === 'subject') return $t->subject_stream;
-        if ($key === 'field') return $t->field_study;
-        if ($key === 'field_other') return $t->field_study_other;
+        $aliases = [
+            'full_name' => 'fullName', 'date_of_birth' => 'dateOfBirth',
+            'mobile' => 'phone', 'marital' => 'maritalStatus',
+            'class' => 'class_grade', 'subject' => 'subject_stream',
+            'field' => 'field_study', 'field_other' => 'field_study_other',
+        ];
+        if (isset($aliases[$key])) {
+            // New-teacher forms supply only the assigned school's census number.
+            $value = $t->{$aliases[$key]} ?? $default;
+            return $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : $value;
+        }
         return $default;
     };
 
