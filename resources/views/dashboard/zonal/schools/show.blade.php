@@ -617,12 +617,26 @@
     }
 
     function updateShowInfoText() {
-        const start = document.getElementById('showGradeStart').value;
-        const end = document.getElementById('showGradeEnd').value;
+        const startSelect = document.getElementById('showGradeStart');
+        const endSelect = document.getElementById('showGradeEnd');
+        const start = parseInt(startSelect.value, 10) || 1;
+        let end = parseInt(endSelect.value, 10) || 13;
+
+        if (end < start) {
+            end = start;
+            endSelect.value = String(start);
+        }
+
+        Array.from(endSelect.options).forEach(opt => {
+            opt.disabled = parseInt(opt.value, 10) < start;
+        });
+
         const textElement = document.getElementById('showInfoText');
         if (textElement) {
-            textElement.innerHTML = `This school will show grades from <strong>Grade ${start}</strong> to <strong>Grade ${end}</strong>`;
+            textElement.innerHTML = `This school will show grades from <strong>Grade ${start}</strong> to <strong>Grade ${end}</strong> in Manage Students and Enter Student Counts.`;
         }
     }
+
+    document.addEventListener('DOMContentLoaded', updateShowInfoText);
 </script>
 @endsection

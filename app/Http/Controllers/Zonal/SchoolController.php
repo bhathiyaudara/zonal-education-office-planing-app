@@ -27,19 +27,13 @@ class SchoolController extends Controller
 
     public function show(string $id)
     {
-        $school = School::with([
+        $analytics = StudentCensusService::loadSchoolWithAnalytics($id, [
             'teachers' => fn($q) => $q->orderBy('fullName'),
-            'studentCounts' => fn($q) => $q->whereIn('academicYear', [request('year', '2025'), date('Y'), '2025', '2026'])->orderBy('grade'),
             'buildings' => fn($q) => $q->orderBy('buildingName'),
             'sanitation',
-        ])->findOrFail($id);
+        ], request('year'));
 
-        $schoolSubjects = StudentCensusService::getSchoolSubjects($school->censusNo, $school->name);
-        $availableOlSubjects = StudentCensusService::getAvailableOlSubjects();
-        $availableAlSubjects = StudentCensusService::getAvailableAlSubjects();
-        $availableAlStreams = StudentCensusService::getAvailableAlStreams();
-
-        return view('dashboard.zonal.schools.show', compact('school', 'schoolSubjects', 'availableOlSubjects', 'availableAlSubjects', 'availableAlStreams'));
+        return view('dashboard.zonal.schools.show', $analytics);
     }
 
     public function store(Request $request)

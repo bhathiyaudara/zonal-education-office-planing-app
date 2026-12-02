@@ -587,11 +587,11 @@ class StudentCensusService
      * Load a school with normalized student counts (preferring current year, falling back to 2025)
      * alongside its O/L, A/L subjects, streams, and selectable subject/stream catalogs.
      */
-    public static function loadSchoolWithAnalytics(string $schoolId, array $extraRelations = []): array
+    public static function loadSchoolWithAnalytics(string $schoolId, array $extraRelations = [], ?string $preferredYear = null): array
     {
-        $currentYear = date('Y');
+        $currentYear = $preferredYear ?: date('Y');
         $relations = array_merge($extraRelations, [
-            'studentCounts' => fn($q) => $q->whereIn('academicYear', [$currentYear, '2025', '2026']),
+            'studentCounts' => fn($q) => $q->whereIn('academicYear', array_values(array_unique([$currentYear, date('Y'), '2025', '2026']))),
         ]);
 
         $school = School::with($relations)->findOrFail($schoolId);
@@ -600,9 +600,12 @@ class StudentCensusService
         if ($preferredCounts->isEmpty()) {
             $preferredCounts = $school->studentCounts->where('academicYear', '2025');
         }
-        $sortedCounts = $preferredCounts->sortBy(function ($item) {
-            return (int) preg_replace('/[^0-9]/', '', (string) $item->grade);
-        })->values();
+
+        $allowedGrades = array_map(fn($g) => "Grade {$g}", $school->gradeRange());
+        $sortedCounts = $preferredCounts
+            ->filter(fn($item) => in_array((string) $item->grade, $allowedGrades, true))
+            ->sortBy(fn($item) => (int) preg_replace('/[^0-9]/', '', (string) $item->grade))
+            ->values();
         $school->setRelation('studentCounts', $sortedCounts);
 
         return [

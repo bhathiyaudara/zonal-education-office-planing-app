@@ -3,6 +3,9 @@
     $subjectStatsSaveUrl = $subjectStatsSaveUrl ?? route('zonal.schools.subject-statistics.save');
     $showZoneMatrixLink = $showZoneMatrixLink ?? false;
     $manageStudentsUrl = $manageStudentsUrl ?? null;
+    $gradeRange = $school->gradeRange();
+    $gradeStart = $gradeRange[0];
+    $gradeEnd = end($gradeRange);
 @endphp
 
 <div x-data="studentSubjectAnalytics()" class="space-y-6">
@@ -17,8 +20,9 @@
                 <div>
                     <h3 class="text-sm md:text-base font-bold text-slate-900 flex items-center gap-2">
                         Student & Subject Analytics ({{ date('Y') }})
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Grades {{ $gradeStart }}–{{ $gradeEnd }}</span>
                     </h3>
-                    <p class="text-xs text-slate-500">Grade breakdown (1–13), G.C.E. O/L optional basket subjects, and A/L collegiate streams</p>
+                    <p class="text-xs text-slate-500">Grade breakdown (Grades {{ $gradeStart }}–{{ $gradeEnd }}), G.C.E. O/L optional basket subjects, and A/L collegiate streams</p>
                 </div>
             </div>
 
@@ -63,7 +67,7 @@
                     class="py-3 px-4 text-xs md:text-sm font-bold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap"
                     :class="studentTab === 'grades' ? 'border-emerald-600 text-emerald-700 bg-emerald-50/40 rounded-t-lg' : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                <span>Grade Breakdown (1–13)</span>
+                <span>Grade Breakdown ({{ $gradeStart }}–{{ $gradeEnd }})</span>
             </button>
 
             <button type="button" @click="studentTab = 'ol'" 
@@ -89,8 +93,16 @@
             </button>
         </div>
 
-        {{-- TAB 1: Grade Breakdown (1–13) --}}
+        {{-- TAB 1: Grade Breakdown --}}
         <div x-show="studentTab === 'grades'">
+            <div x-show="isEditingStudents" style="display: none;" class="px-6 py-3 bg-blue-50/70 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-800">
+                <span class="font-semibold">
+                    Enter Student Counts — Showing configured school grade range: <strong>Grade {{ $gradeStart }} to Grade {{ $gradeEnd }}</strong>
+                </span>
+                @if(auth()->user()?->isSchoolAdmin())
+                    <a href="{{ route('school.profile.edit') }}" class="font-bold text-blue-700 hover:underline">Change Grade Range →</a>
+                @endif
+            </div>
             <div class="overflow-x-auto">
                 <table class="zems-table min-w-full divide-y divide-slate-200">
                     <thead class="bg-slate-50">
@@ -583,11 +595,7 @@
         return {
             studentTab: 'grades',
             isEditingStudents: false,
-            grades: [
-                @for($i = 1; $i <= 13; $i++)
-                    'Grade {{ $i }}',
-                @endfor
-            ],
+            grades: @json(array_map(fn($g) => "Grade {$g}", $gradeRange)),
             studentData: {},
 
             showModal: false,

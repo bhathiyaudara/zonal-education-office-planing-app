@@ -113,6 +113,17 @@ class School extends Model
     }
 
     /**
+     * Active numeric grade list (1..13) configured for this school.
+     */
+    public function gradeRange(): array
+    {
+        $start = max(1, min(13, (int) ($this->gradeStart ?: 1)));
+        $end = max($start, min(13, (int) ($this->gradeEnd ?: 13)));
+
+        return range($start, $end);
+    }
+
+    /**
      * Validation rules shared by Zonal Admin and School Admin school update forms.
      */
     public static function profileValidationRules(?string $ignoreSchoolId = null): array
@@ -141,7 +152,18 @@ class School extends Model
             'principalNic' => 'nullable|string|max:191',
             'principalMobile' => 'nullable|string|max:191',
             'gradeStart' => 'nullable|integer|min:1|max:13',
-            'gradeEnd' => 'nullable|integer|min:1|max:13',
+            'gradeEnd' => [
+                'nullable',
+                'integer',
+                'min:1',
+                'max:13',
+                function ($attribute, $value, $fail) {
+                    $start = request()->input('gradeStart');
+                    if ($start !== null && $start !== '' && $value !== null && $value !== '' && (int) $value < (int) $start) {
+                        $fail('The ending grade must be greater than or equal to the starting grade.');
+                    }
+                },
+            ],
             'sanctionedPositions' => 'nullable|integer|min:0',
         ];
     }

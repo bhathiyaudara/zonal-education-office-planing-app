@@ -800,10 +800,22 @@
     }
 
     function updateInfoText(prefix) {
-        const start = document.getElementById(prefix + 'GradeStart').value;
-        const end = document.getElementById(prefix + 'GradeEnd').value;
+        const startSelect = document.getElementById(prefix + 'GradeStart');
+        const endSelect = document.getElementById(prefix + 'GradeEnd');
+        const start = parseInt(startSelect.value, 10) || 1;
+        let end = parseInt(endSelect.value, 10) || 13;
+
+        if (end < start) {
+            end = start;
+            endSelect.value = String(start);
+        }
+
+        Array.from(endSelect.options).forEach(opt => {
+            opt.disabled = parseInt(opt.value, 10) < start;
+        });
+
         const textElement = document.getElementById(prefix + 'InfoText');
-        if(textElement) {
+        if (textElement) {
              textElement.innerHTML = `This school will show grades from <strong>Grade ${start}</strong> to <strong>Grade ${end}</strong>`;
         }
     }

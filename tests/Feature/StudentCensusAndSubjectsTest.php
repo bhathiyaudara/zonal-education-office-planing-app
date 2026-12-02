@@ -27,6 +27,8 @@ class StudentCensusAndSubjectsTest extends TestCase
             $table->string('schoolType')->nullable();
             $table->string('eduZone')->nullable();
             $table->string('eduDivision')->nullable();
+            $table->integer('gradeStart')->nullable();
+            $table->integer('gradeEnd')->nullable();
             $table->boolean('isActive')->default(true);
             $table->timestamp('createdAt')->nullable();
             $table->timestamp('updatedAt')->nullable();
@@ -295,17 +297,90 @@ class StudentCensusAndSubjectsTest extends TestCase
 
         foreach ([route('dashboard'), route('school.students')] as $url) {
             $response = $this->get($url);
-            $response->assertOk();
-            $response->assertSee('Student & Subject Analytics', false);
-            $response->assertSee('Grade Breakdown (1–13)', false);
-            $response->assertSee('O/L Subjects (Grades 10 & 11)', false);
-            $response->assertSee('A/L Subjects & Streams (Grades 12 & 13)', false);
-            $response->assertSee('Geography');
-            $response->assertSee('Commerce (වාණිජ)');
-            $response->assertSee('+ Add O/L Subject', false);
-            $response->assertSee('+ Add Stream', false);
-            $response->assertSee('+ Add A/L Subject', false);
+        $response->assertOk();
+        $response->assertSee('Student & Subject Analytics', false);
+        $response->assertSee('Grade Breakdown (1–13)', false);
+        $response->assertSee('O/L Subjects (Grades 10 & 11)', false);
+        $response->assertSee('A/L Subjects & Streams (Grades 12 & 13)', false);
+        $response->assertSee('Geography');
+        $response->assertSee('Commerce (වාණිජ)');
+        $response->assertSee('+ Add O/L Subject', false);
+        $response->assertSee('+ Add Stream', false);
+        $response->assertSee('+ Add A/L Subject', false);
         }
+    }
+
+    public function test_manage_students_and_enter_counts_match_configured_grade_range(): void
+    {
+        $school = School::create([
+            'id' => 'sch-grade-range-test',
+            'name' => 'Range Test Vidyalaya',
+            'censusNo' => '04999',
+            'eduDivision' => 'Wilgamuwa',
+            'gradeStart' => 1,
+            'gradeEnd' => 13,
+        ]);
+
+        // Pre-populate counts for Grade 1, Grade 6, Grade 11, and Grade 13
+        foreach ([1, 6, 11, 13] as $g) {
+            \App\Models\StudentCount::create([
+                'schoolId' => $school->id,
+                'grade' => "Grade {$g}",
+                'academicYear' => date('Y'),
+                'maleCount' => 10,
+                'femaleCount' => 12,
+                'classCount' => 1,
+                'classes' => 'A',
+            ]);
+        }
+
+        $schoolAdmin = User::create([
+            'id' => 'u-range-admin',
+            'name' => 'Range Admin',
+            'email' => 'range@wilgamuwa.com',
+            'password' => bcrypt('secret'),
+            'role' => User::ROLE_SCHOOL_ADMIN,
+            'schoolId' => $school->id,
+        ]);
+
+        $this->actingAs($schoolAdmin);
+
+        // Invalid range (gradeEnd < gradeStart) is rejected
+        $invalidRes = $this->put(route('school.profile.update'), [
+            'name' => 'Range Test Vidyalaya',
+            'gradeStart' => 6,
+            'gradeEnd' => 4,
+        ]);
+        $invalidRes->assertSessionHasErrors('gradeEnd');
+
+        // Update range to Grade 6 - Grade 11 via Edit School Information form
+        $validRes = $this->put(route('school.profile.update'), [
+            'name' => 'Range Test Vidyalaya',
+            'gradeStart' => 6,
+            'gradeEnd' => 11,
+        ]);
+        $validRes->assertRedirect(route('dashboard'));
+
+        foreach ([route('school.students'), route('dashboard')] as $url) {
+            $res = $this->get($url);
+            $res->assertOk();
+            $res->assertSee('Grade Breakdown (6–11)', false);
+            $res->assertSee('Grade 6 to Grade 11', false);
+            $res->assertSee('grades: ["Grade 6","Grade 7","Grade 8","Grade 9","Grade 10","Grade 11"]', false);
+            $res->assertDontSee('"Grade 1"', false);
+            $res->assertDontSee('"Grade 5"', false);
+            $res->assertDontSee('"Grade 12"', false);
+            $res->assertDontSee('"Grade 13"', false);
+        }
+
+        // Verify Zonal Admin School Profile also respects the same grade range
+        $this->actingAs($this->zonalAdmin);
+        $zonalRes = $this->get(route('zonal.schools.show', $school->id));
+        $zonalRes->assertOk();
+        $zonalRes->assertSee('Grade Breakdown (6–11)', false);
+        $zonalRes->assertSee('grades: ["Grade 6","Grade 7","Grade 8","Grade 9","Grade 10","Grade 11"]', false);
+        $zonalRes->assertDontSee('"Grade 1"', false);
+        $zonalRes->assertDontSee('"Grade 13"', false);
     }
 
     public function test_school_admin_can_save_and_delete_own_subject_statistic(): void
