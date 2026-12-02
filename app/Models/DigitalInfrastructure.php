@@ -87,7 +87,13 @@ class DigitalInfrastructure extends Model
 
     public static function inventoryTypes(): array
     {
-        return self::DEVICES + self::PERIPHERALS + self::LEGACY_ITEMS;
+        return [
+            'monitors' => self::PERIPHERALS['monitors'],
+            'keyboards' => self::PERIPHERALS['keyboards'],
+            'desktops' => self::DEVICES['desktops'],
+            'ups' => self::PERIPHERALS['ups'],
+            'mice' => self::PERIPHERALS['mice'],
+        ] + self::DEVICES + self::PERIPHERALS + self::LEGACY_ITEMS;
     }
 
     public static function emptyInventory(): array
