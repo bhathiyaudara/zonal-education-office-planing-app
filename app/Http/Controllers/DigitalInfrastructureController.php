@@ -20,20 +20,20 @@ class DigitalInfrastructureController extends Controller
     public function index(Request $request)
     {
         [$context, $filters] = $this->schools($request);
-        $filtered = $context->filter(fn ($school) => Digital::matchesFilter($school->digitalInfrastructure, $filters['need']))->values();
+        $filtered = $context->filter(fn ($school) => Digital::matchesFilter($school->digitalInfrastructure, $filters['need'], $filters['equipment']))->values();
         $page = LengthAwarePaginator::resolveCurrentPage();
         $schools = new LengthAwarePaginator($filtered->forPage($page, 20)->values(), $filtered->count(), 20, $page, [
             'path' => $request->url(), 'query' => $request->query(),
         ]);
         $counts = [];
         foreach (Digital::FILTERS as $key => $label) {
-            $counts[$key] = $context->filter(fn ($school) => Digital::matchesFilter($school->digitalInfrastructure, $key))->count();
+            $counts[$key] = $context->filter(fn ($school) => Digital::matchesFilter($school->digitalInfrastructure, $key, $filters['equipment']))->count();
         }
-        $summary = $this->summary($context);
+        $planning = $this->planning($filtered, $filters['equipment']);
         $divisions = School::whereNotNull('eduDivision')->distinct()->orderBy('eduDivision')->pluck('eduDivision');
         $schoolTypes = School::whereNotNull('schoolType')->distinct()->orderBy('schoolType')->pluck('schoolType');
 
-        return view('dashboard.digital.index', compact('schools', 'filters', 'counts', 'summary', 'divisions', 'schoolTypes'));
+        return view('dashboard.digital.index', compact('schools', 'filters', 'counts', 'planning', 'divisions', 'schoolTypes'));
     }
 
     private function schools(Request $request): array
@@ -43,10 +43,13 @@ class DigitalInfrastructureController extends Controller
             'schoolType' => 'nullable|string|max:100',
             'gradeBand' => ['nullable', Rule::in(self::GRADE_BANDS)],
             'need' => ['nullable', Rule::in(array_keys(Digital::FILTERS))],
+            'equipment' => ['nullable', Rule::in(array_merge(['all'], array_keys(Digital::inventoryTypes())))],
+            'requested_only' => 'nullable|boolean',
             'include_inactive' => 'nullable|boolean',
         ]);
-        $filters = array_merge(['search' => '', 'division' => '', 'schoolType' => '', 'gradeBand' => '', 'need' => 'all', 'include_inactive' => false], $filters);
+        $filters = array_merge(['search' => '', 'division' => '', 'schoolType' => '', 'gradeBand' => '', 'need' => 'all', 'equipment' => 'all', 'requested_only' => false, 'include_inactive' => false], $filters);
         $filters['need'] = $filters['need'] ?: 'all';
+        $filters['equipment'] = $filters['equipment'] ?: 'all';
         $query = School::with('digitalInfrastructure')->orderBy('name');
         if (!$request->boolean('include_inactive')) {
             $query->where('isActive', true);
@@ -69,7 +72,49 @@ class DigitalInfrastructureController extends Controller
             $schools = $schools->filter(fn ($school) => $this->gradeBand($school) === $filters['gradeBand'])->values();
         }
 
+        $schools = $schools->filter(fn ($school) => Digital::matchesEquipment($school->digitalInfrastructure, $filters['equipment']))->values();
+        if ($request->boolean('requested_only')) {
+            $schools = $schools->filter(fn ($school) => ($school->digitalInfrastructure?->inventoryCount('needed', $filters['equipment']) ?? 0) > 0)->values();
+        }
         return [$schools, $filters];
+    }
+
+    private function planning(Collection $schools, string $equipment): array
+    {
+        $reports = $schools->pluck('digitalInfrastructure')->filter();
+        $items = $equipment === 'all' ? Digital::inventoryTypes() : [$equipment => Digital::inventoryTypes()[$equipment]];
+        $inventory = collect($items)->map(function ($label, $type) use ($reports) {
+            $assessed = $reports->filter(fn ($r) => is_array(data_get($r->inventory, $type)));
+            $row = ['type' => $type, 'label' => $label, 'assessed' => $assessed->count(),
+                'schoolsNeeded' => $assessed->filter(fn ($r) => $r->countFor($type, 'needed') > 0)->count()];
+            foreach (Digital::CONDITIONS as $condition => $title) $row[$condition] = $assessed->isEmpty() ? null : $assessed->sum(fn ($r) => $r->countFor($type, $condition));
+            return $row;
+        })->values();
+        $hubReports = $reports->where('ideaHubStatus', 'yes');
+        $hub = [];
+        foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
+            foreach (Digital::ideaHubItems($room) as $item => $label) {
+                $row = ['room' => $roomLabel, 'label' => $label, 'reported' => $hubReports->count(),
+                    'assessed' => $hubReports->filter(fn ($r) => $r->ideaHubItemCount($room, $item, 'working') !== null)->count()];
+                $owned = $hubReports->map(fn ($r) => $r->ideaHubItemCount($room, $item))->filter(fn ($value) => $value !== null);
+                $row['owned'] = $owned->isEmpty() ? null : $owned->sum();
+                foreach (Digital::CONDITIONS as $condition => $title) {
+                    $values = $hubReports->map(fn ($r) => $r->ideaHubItemCount($room, $item, $condition))->filter(fn ($value) => $value !== null);
+                    $row[$condition] = $values->isEmpty() ? null : $values->sum();
+                }
+                $hub[] = $row;
+            }
+        }
+        $costs = $reports->filter(fn ($r) => $r->labNeeded && $r->repairCost !== null);
+        $fees = $reports->flatMap(fn ($r) => $r->connections ?? [])->pluck('monthlyFee')->filter(fn ($value) => $value !== null && $value !== '');
+        $hubKnown = $hubReports->map(fn ($r) => $r->ideaHubBoardCount())->filter(fn ($value) => $value !== null);
+        return ['schools' => $schools->count(), 'reported' => $reports->count(), 'inventory' => $inventory, 'hub' => $hub,
+            'workingDevices' => $reports->sum(fn ($r) => $r->deviceCount('working')),
+            'repairUnits' => $inventory->sum('repair'), 'neededUnits' => $inventory->sum('needed'),
+            'repairBudget' => $costs->isEmpty() ? null : $costs->sum('repairCost'), 'repairBudgetSchools' => $costs->count(),
+            'monthlyFees' => $fees->isEmpty() ? null : $fees->sum(), 'pricedConnections' => $fees->count(),
+            'hubBoards' => $hubReports->isNotEmpty() && $hubKnown->isEmpty() ? null : $hubKnown->sum(),
+            'hubUncounted' => $hubReports->filter(fn ($r) => $r->ideaHubBoardCount() === null)->count()];
     }
 
     private function gradeBand(School $school): string
@@ -144,7 +189,7 @@ class DigitalInfrastructureController extends Controller
         $request->validate(['format' => ['nullable', Rule::in(['detail', 'summary'])]]);
         [$schools, $filters] = $this->schools($request);
         $isSummary = $request->input('format') === 'summary';
-        $rows = $isSummary ? $this->summary($schools) : $schools->filter(fn ($school) => Digital::matchesFilter($school->digitalInfrastructure, $filters['need']));
+        $rows = $isSummary ? $this->summary($schools) : $schools->filter(fn ($school) => Digital::matchesFilter($school->digitalInfrastructure, $filters['need'], $filters['equipment']));
 
         return response()->streamDownload(function () use ($rows, $isSummary) {
             $handle = fopen('php://output', 'w');

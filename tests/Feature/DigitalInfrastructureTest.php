@@ -498,4 +498,83 @@ class DigitalInfrastructureTest extends TestCase
         $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertDontSee('Not yet reported')->assertDontSee('Report details')->assertSee('Save infrastructure report');
         $this->get(route('zonal.digital.index', ['need' => 'invented']))->assertRedirect()->assertSessionHasErrors('need');
     }
+
+    public function test_planning_overview_uses_collected_items_costs_and_all_selected_filters(): void
+    {
+        $inventory = Digital::emptyInventory();
+        $inventory['desktops'] = ['working' => 4, 'faulty' => 2, 'repair' => 1, 'needed' => 3];
+        $inventory['smartboardsWithOps']['working'] = 1;
+        $hub = [];
+        foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
+            foreach (Digital::ideaHubItems($room) as $item => $label) $hub[$room][$item] = array_fill_keys(array_keys(Digital::CONDITIONS), 0);
+        }
+        $hub['delivery']['boards']['working'] = 1;
+        $hub['delivery']['cameras'] = ['working' => 1, 'faulty' => 1, 'repair' => 1, 'needed' => 2];
+        $this->report('a', ['inventory' => $inventory, 'ideaHubStatus' => 'yes', 'ideaHubEquipment' => $hub,
+            'internetStatus' => 'intermittent', 'connections' => [['type' => 'fibre', 'provider' => 'SLT', 'monthlyFee' => 1500]]]);
+        $older = Digital::emptyInventory();
+        unset($older['scanners']);
+        $this->report('b', ['inventory' => $older, 'labNeeded' => false]);
+        $this->school('c', 'School C');
+        $response = $this->get(route('zonal.digital.index'))->assertOk()->assertDontSee('Export grade summary')
+            ->assertDontSee('Planning summary by grade range')->assertSee('Equipment & investment priorities', false)->assertSee('Idea Hub classroom needs');
+        $p = $response->viewData('planning');
+        $this->assertSame(3, $p['schools']);
+        $this->assertSame(2, $p['reported']);
+        $this->assertSame(5, $p['workingDevices']);
+        $this->assertSame(1, $p['repairUnits']);
+        $this->assertSame(3, $p['neededUnits']);
+        $this->assertEquals(50000.50, $p['repairBudget']);
+        $this->assertEquals(1500, $p['monthlyFees']);
+        $this->assertSame(1, $p['hubBoards']);
+        $this->assertSame(1, $p['inventory']->firstWhere('type', 'scanners')['assessed']);
+        $camera = collect($p['hub'])->first(fn ($row) => $row['room'] === 'Delivery classroom' && $row['label'] === 'Cameras');
+        $this->assertSame(1, $camera['repair']);
+        $this->assertSame(2, $camera['needed']);
+        foreach (['equipment_repair', 'equipment_needed', 'equipment_faulty', 'idea_hub', 'idea_hub_needs'] as $filter) {
+            $selected = $this->get(route('zonal.digital.index', ['need' => $filter]))->assertOk();
+            $this->assertSame(['a'], $selected->viewData('schools')->pluck('id')->all(), $filter);
+            $this->assertSame(1, $selected->viewData('planning')['schools']);
+        }
+        $focused = $this->get(route('zonal.digital.index', ['equipment' => 'desktops', 'need' => 'equipment_needed']))->assertOk();
+        $this->assertSame(['desktops'], $focused->viewData('planning')['inventory']->pluck('type')->all());
+        $csv = $this->get(route('zonal.digital.export', ['equipment' => 'desktops', 'need' => 'equipment_needed']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('School A', $csv);
+        $this->assertStringNotContainsString('School B', $csv);
+        $none = $this->get(route('zonal.digital.index', ['division' => 'Laggala', 'need' => 'equipment_needed']))->assertOk()->viewData('planning');
+        $this->assertSame(0, $none['reported']);
+        $this->assertNull($none['inventory']->first()['needed']);
+    }
+
+    public function test_planning_totals_cover_all_result_pages(): void
+    {
+        for ($i = 0; $i < 21; $i++) {
+            $id = 'requested-'.$i;
+            $this->school($id, 'Requested School '.$i);
+            $inventory = Digital::emptyInventory();
+            $inventory['scanners']['needed'] = 1;
+            $this->report($id, ['inventory' => $inventory]);
+        }
+        $response = $this->get(route('zonal.digital.index', ['equipment' => 'scanners', 'need' => 'equipment_needed']))->assertOk();
+        $this->assertCount(20, $response->viewData('schools'));
+        $this->assertSame(21, $response->viewData('planning')['schools']);
+        $this->assertSame(21, $response->viewData('planning')['neededUnits']);
+    }
+
+    public function test_equipment_request_drilldown_keeps_the_current_infrastructure_filter(): void
+    {
+        $inventory = Digital::emptyInventory();
+        $inventory['scanners'] = ['working' => 0, 'faulty' => 1, 'repair' => 1, 'needed' => 2];
+        $this->report('a', ['inventory' => $inventory]);
+        $inventory['scanners'] = ['working' => 0, 'faulty' => 0, 'repair' => 0, 'needed' => 5];
+        $this->report('b', ['inventory' => $inventory]);
+        $filters = ['need' => 'equipment_repair', 'equipment' => 'scanners', 'requested_only' => 1];
+        $response = $this->get(route('zonal.digital.index', $filters))->assertOk();
+        $this->assertSame(['a'], $response->viewData('schools')->pluck('id')->all());
+        $this->assertSame(2, $response->viewData('planning')['neededUnits']);
+        $this->assertSame(1, $response->viewData('planning')['inventory']->first()['schoolsNeeded']);
+        $csv = $this->get(route('zonal.digital.export', $filters))->assertOk()->streamedContent();
+        $this->assertStringContainsString('School A', $csv);
+        $this->assertStringNotContainsString('School B', $csv);
+    }
 }

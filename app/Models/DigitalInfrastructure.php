@@ -116,6 +116,12 @@ class DigitalInfrastructure extends Model
         'no_working_devices' => 'Without working digital devices',
         'no_lab' => 'Without a computer lab',
         'no_internet' => 'Without active internet', 'fibre' => 'With a fibre connection',
+        'equipment_repair' => 'Equipment to repair / replace',
+        'equipment_needed' => 'Additional equipment required',
+        'equipment_faulty' => 'With not-working equipment',
+        'idea_hub' => 'With Idea Hub facilities',
+        'idea_hub_needs' => 'Idea Hub equipment required',
+        'network_issues' => 'Internet / network problems',
     ];
 
     public static function inventoryTypes(): array
@@ -163,7 +169,18 @@ class DigitalInfrastructure extends Model
         return collect($this->connections ?? [])->contains(fn ($connection) => ($connection['type'] ?? '') === 'fibre');
     }
 
-    public static function matchesFilter(?self $report, string $filter): bool
+    public function inventoryCount(string $condition, string $equipment = 'all'): int
+    {
+        $items = $equipment === 'all' ? array_keys(self::inventoryTypes()) : [$equipment];
+        return collect($items)->sum(fn ($type) => $this->countFor($type, $condition));
+    }
+
+    public static function matchesEquipment(?self $report, string $equipment): bool
+    {
+        return $equipment === 'all' || ($report && $report->countFor($equipment, 'working') + $report->countFor($equipment, 'faulty') + $report->countFor($equipment, 'needed') > 0);
+    }
+
+    public static function matchesFilter(?self $report, string $filter, string $equipment = 'all'): bool
     {
         if ($filter === 'all') {
             return true;
@@ -191,6 +208,12 @@ class DigitalInfrastructure extends Model
             'no_lab' => $report->labStatus === 'none',
             'no_internet' => in_array($report->internetStatus, ['none', 'inactive'], true),
             'fibre' => $report->hasFibre(),
+            'equipment_repair' => $report->inventoryCount('repair', $equipment) > 0,
+            'equipment_needed' => $report->inventoryCount('needed', $equipment) > 0,
+            'equipment_faulty' => $report->inventoryCount('faulty', $equipment) > 0,
+            'idea_hub' => $report->ideaHubStatus === 'yes',
+            'idea_hub_needs' => $report->ideaHubStatus === 'yes' && collect(self::IDEA_HUB_ROOMS)->keys()->contains(fn ($room) => collect(self::ideaHubItems($room))->keys()->contains(fn ($item) => ($report->ideaHubItemCount($room, $item, 'needed') ?? 0) > 0)),
+            'network_issues' => in_array($report->internetStatus, ['none', 'inactive', 'intermittent'], true) || $report->lanStatus === 'faulty' || $report->wifiStatus === 'faulty',
             default => false,
         };
     }

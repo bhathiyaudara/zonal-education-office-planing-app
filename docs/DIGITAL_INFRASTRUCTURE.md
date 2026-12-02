@@ -31,9 +31,15 @@ The overview combines school/census search, division, school type, grade range, 
 
 “No digital devices” includes working and faulty desktop system units, laptops, all-in-ones, tablets, both smartboard types, unclassified legacy smartboards and projectors. Component and accessory counts are excluded from this metric to avoid treating monitors as complete computers. The collection form presents all items in one list. “No working devices” is a separate filter. “No active internet” includes no connection and installed-but-inactive connections; intermittent and unassessed connections are distinct statuses.
 
-Cards and the grade-range summary use the selected school, division, type, grade, and active-school filters. The infrastructure filter applies to the school list and detailed CSV. The summary compares all infrastructure needs within the same school selection. Counts represent schools, not devices.
+The overview replaces the grade-range summary with **Equipment & investment priorities**. Twelve linked school-priority cards cover reporting, absent/insufficient devices, labs, repairs, new equipment requests, Idea Hub facilities/requests and connectivity problems. Card counts use the selected school, division, type, grade, active-school and equipment/request selection, before the chosen infrastructure need; clicking a card switches that need.
 
-The detailed UTF-8 CSV includes all collected fields and connection details as JSON. Unreported schools have blank equipment values. The grade summary CSV groups schools into 1–5, 1–9, 1–11, 1–13, 6–11, 6–13, and other/unknown. User-entered formula-like strings are escaped in CSV output.
+The planning section, school list and detailed CSV all apply every selected filter. Equipment focus selects schools owning or requesting that item. “Only schools requesting additional equipment” can intersect any infrastructure need; item-level View schools links preserve the current need and school context. Planning metrics cover all matching result pages, not just the displayed page.
+
+Six planning cards show working complete digital devices, inventory repair units, additional inventory units requested, recorded lab-room repair estimates for schools requiring labs, recorded fees across installed internet connections and counted Idea Hub boards. Cost cards state how many schools/connections supplied amounts; missing costs remain unknown. Inventory quantity cards respect the equipment focus; complete-device and cost cards describe the matching schools as a whole.
+
+Item-by-item inventory and delivery/receiving Idea Hub tables show working, faulty, repair and additional-needed totals plus assessment coverage. Idea Hub tables also retain historical owned totals. Uncollected conditions display a dash, never a guessed zero. Idea Hub boards already appear in the main smartboard inventory; these tables must not be added together.
+
+The detailed UTF-8 CSV includes all collected fields and connection details as JSON. Unreported schools have blank equipment values. The Export grade summary button is removed; only Export school data appears in the interface. Existing summary-format URLs remain supported for compatibility. User-entered formula-like strings are escaped in CSV output.
 
 Reference workbook rows and screenshot sample values are not imported as school submissions. School staff must verify and enter their own current data.
 

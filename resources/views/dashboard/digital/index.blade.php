@@ -4,14 +4,13 @@
 @php
     use App\Models\DigitalInfrastructure as Digital;
     $contextQuery = array_filter($filters, fn($value, $key) => $key !== 'need' && $value !== '' && $value !== null, ARRAY_FILTER_USE_BOTH);
-    $cards = ['all' => 'Schools in view', 'unreported' => 'Not yet reported', 'no_smartboards' => 'No smartboards', 'no_devices' => 'No digital devices', 'insufficient' => 'Insufficient devices', 'needs_lab' => 'Labs required', 'no_internet' => 'Without active internet', 'fibre' => 'Fibre connected'];
+    $cards = ['all' => 'Schools in view', 'unreported' => 'Not yet reported', 'no_smartboards' => 'No smartboards', 'no_devices' => 'No digital devices', 'insufficient' => 'Insufficient devices', 'needs_lab' => 'Labs required', 'equipment_repair' => 'Equipment repairs', 'equipment_needed' => 'Equipment requests', 'idea_hub' => 'Idea Hub schools', 'idea_hub_needs' => 'Idea Hub requests', 'no_internet' => 'Without active internet', 'network_issues' => 'Connectivity problems'];
 @endphp
 <div class="space-y-6 min-w-0">
     <div class="zems-header">
         <div class="min-w-0"><p class="text-xs uppercase tracking-wider font-bold text-blue-100 mb-2">Zonal planning · school technology census</p><h1 class="zems-header-title">Digital Infrastructure</h1><p class="zems-header-subtitle">Find equipment gaps, plan computer labs, and track connectivity across your schools.</p></div>
         <div class="flex flex-wrap gap-2 shrink-0">
             <a href="{{ route('zonal.digital.export', array_merge($filters, ['format' => 'detail'])) }}" class="zems-btn-header">Export school data</a>
-            <a href="{{ route('zonal.digital.export', array_merge($contextQuery, ['format' => 'summary'])) }}" class="zems-btn-header">Export grade summary</a>
         </div>
     </div>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -32,9 +31,11 @@
             <div><label for="division" class="zems-input-label">Education division</label><select id="division" name="division" class="zems-input"><option value="">All divisions</option>@foreach($divisions as $division)<option value="{{ $division }}" @selected($filters['division'] === $division)>{{ $division }}</option>@endforeach</select></div>
             <div><label for="schoolType" class="zems-input-label">School type</label><select id="schoolType" name="schoolType" class="zems-input"><option value="">All school types</option>@foreach($schoolTypes as $type)<option value="{{ $type }}" @selected($filters['schoolType'] === $type)>{{ $type }}</option>@endforeach</select></div>
             <div><label for="gradeBand" class="zems-input-label">Grade range</label><select id="gradeBand" name="gradeBand" class="zems-input"><option value="">All grade ranges</option>@foreach(\App\Http\Controllers\DigitalInfrastructureController::GRADE_BANDS as $band)<option value="{{ $band }}" @selected($filters['gradeBand'] === $band)>{{ $band === 'other' ? 'Other / not recorded' : 'Grades '.$band }}</option>@endforeach</select></div>
+            <div><label for="equipment" class="zems-input-label">Equipment focus (owned / requested)</label><select id="equipment" name="equipment" class="zems-input"><option value="all">All equipment items</option>@foreach(Digital::inventoryTypes() as $key => $label)<option value="{{ $key }}" @selected($filters['equipment'] === $key)>{{ $label }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label for="need" class="zems-input-label">Infrastructure filter</label><select id="need" name="need" class="zems-input">@foreach(Digital::FILTERS as $key => $label)<option value="{{ $key }}" @selected($filters['need'] === $key)>{{ $label }}</option>@endforeach</select></div>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class="flex gap-2 text-sm items-center text-slate-600"><input type="checkbox" name="requested_only" value="1" @checked($filters['requested_only']) class="rounded border-slate-300">Only schools requesting additional equipment</label>
             <label class="flex gap-2 text-sm items-center text-slate-600"><input type="checkbox" name="include_inactive" value="1" @checked($filters['include_inactive']) class="rounded border-slate-300">Include inactive schools</label>
             <div class="flex gap-2"><a href="{{ route('zonal.digital.index') }}" class="zems-btn-secondary">Clear filters</a><button type="submit" class="zems-btn-primary">Apply filters</button></div>
         </div>
@@ -68,11 +69,28 @@
         @if($schools->hasPages())<div class="p-4 border-t border-slate-100">{{ $schools->links() }}</div>@endif
     </section>
 
-    <section class="zems-card-base overflow-hidden" aria-labelledby="summary-heading">
-        <div class="p-4 sm:p-6 border-b border-slate-100"><h2 id="summary-heading" class="font-bold text-lg text-slate-900">Planning summary by grade range</h2><p class="text-sm text-slate-500 mt-1">Uses the school, division, type and grade filters above. Infrastructure filters apply to the school list and school export; this summary compares all needs within that school selection.</p></div>
-        <div class="overflow-x-auto"><table class="w-full text-sm text-left"><thead class="bg-slate-50 text-xs text-slate-500"><tr><th scope="col" class="p-3">Grades</th><th scope="col" class="p-3">Schools</th><th scope="col" class="p-3">Reported</th><th scope="col" class="p-3">No smartboards</th><th scope="col" class="p-3">No devices</th><th scope="col" class="p-3">Insufficient</th><th scope="col" class="p-3">Labs required</th><th scope="col" class="p-3">No lab</th><th scope="col" class="p-3">No active internet</th><th scope="col" class="p-3">Faulty smartboards</th><th scope="col" class="p-3">1 working board</th><th scope="col" class="p-3">2+ working boards</th><th scope="col" class="p-3">Fibre</th></tr></thead><tbody class="divide-y divide-slate-100">
-            @foreach($summary as $row)<tr><th scope="row" class="p-3 font-semibold whitespace-nowrap">{{ $row['gradeBand'] === 'other' ? 'Other / unknown' : $row['gradeBand'] }}</th>@foreach(array_slice($row, 1) as $value)<td class="p-3">{{ $value }}</td>@endforeach</tr>@endforeach
-        </tbody></table></div>
+    <section class="space-y-4" aria-labelledby="planning-heading">
+        <div><h2 id="planning-heading" class="font-bold text-xl text-slate-900">Equipment & investment priorities</h2><p class="text-sm text-slate-500 mt-1">Based on {{ $planning['reported'] }} collected reports across {{ $planning['schools'] }} matching schools, including all result pages. All selected filters apply here. Cards above switch between school needs; their counts use the school and equipment selection.</p></div>
+        <div class="grid grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="zems-card-base p-5"><p class="text-xs font-semibold text-slate-500">Working digital devices</p><p class="text-2xl font-black mt-2">{{ $planning['reported'] ? number_format($planning['workingDevices']) : '—' }}</p><p class="text-xs text-slate-500 mt-2">Complete devices across matching schools</p></div>
+            <div class="zems-card-base p-5"><p class="text-xs font-semibold text-slate-500">Inventory units to repair / replace</p><p class="text-2xl font-black text-amber-700 mt-2">{{ $planning['reported'] ? number_format($planning['repairUnits']) : '—' }}</p><p class="text-xs text-slate-500 mt-2">Selected inventory items · subset of faulty stock</p></div>
+            <div class="zems-card-base p-5"><p class="text-xs font-semibold text-slate-500">Additional inventory units needed</p><p class="text-2xl font-black text-blue-700 mt-2">{{ $planning['reported'] ? number_format($planning['neededUnits']) : '—' }}</p><p class="text-xs text-slate-500 mt-2">New equipment requested beyond current stock</p></div>
+            <div class="zems-card-base p-5"><p class="text-xs font-semibold text-slate-500">Recorded lab-room repair estimate</p><p class="text-2xl font-black mt-2">{{ $planning['repairBudget'] === null ? '—' : 'LKR '.number_format($planning['repairBudget'], 2) }}</p><p class="text-xs text-slate-500 mt-2">{{ $planning['repairBudgetSchools'] }} schools requiring labs with a cost recorded</p></div>
+            <div class="zems-card-base p-5"><p class="text-xs font-semibold text-slate-500">Recorded monthly internet fees</p><p class="text-2xl font-black mt-2">{{ $planning['monthlyFees'] === null ? '—' : 'LKR '.number_format($planning['monthlyFees'], 2) }}</p><p class="text-xs text-slate-500 mt-2">{{ $planning['pricedConnections'] }} installed connections with fees recorded</p></div>
+            <div class="zems-card-base p-5"><p class="text-xs font-semibold text-slate-500">Idea Hub boards owned</p><p class="text-2xl font-black mt-2">{{ $planning['reported'] && $planning['hubBoards'] !== null ? number_format($planning['hubBoards']) : '—' }}</p><p class="text-xs text-slate-500 mt-2">{{ $planning['hubUncounted'] }} Idea Hub schools still need board counts</p></div>
+        </div>
+        <div class="zems-card-base overflow-hidden">
+            <div class="p-5 border-b border-slate-100"><h3 class="font-bold text-slate-900">Item-by-item equipment needs</h3><p class="text-xs text-slate-500 mt-1">Dash means not collected. Assessed counts show coverage among matching reports. Repair units are already included in not-working stock.</p></div>
+            <div class="overflow-x-auto"><table class="w-full text-sm text-left"><thead class="bg-slate-50"><tr><th scope="col" class="p-3 min-w-[220px]">Item</th><th scope="col" class="p-3">Assessed schools</th>@foreach(Digital::CONDITIONS as $title)<th scope="col" class="p-3 min-w-[110px]">{{ $title }}</th>@endforeach<th scope="col" class="p-3 min-w-[150px]">Schools requesting more</th></tr></thead><tbody class="divide-y divide-slate-100">
+            @foreach($planning['inventory'] as $row)<tr><th scope="row" class="p-3 font-semibold">{{ $row['label'] }}</th><td class="p-3">{{ $row['assessed'] }} / {{ $planning['reported'] }}</td>@foreach(Digital::CONDITIONS as $condition => $title)<td class="p-3">{{ $row[$condition] === null ? '—' : number_format($row[$condition]) }}</td>@endforeach<td class="p-3">@if($row['schoolsNeeded'])<a class="text-blue-700 font-semibold underline" href="{{ route('zonal.digital.index', array_merge($filters, ['equipment' => $row['type'], 'requested_only' => 1])) }}">{{ $row['schoolsNeeded'] }} · View schools</a>@else<span class="text-slate-400">{{ $row['assessed'] ? '0' : '—' }}</span>@endif</td></tr>@endforeach
+            </tbody></table></div>
+        </div>
+        <div class="zems-card-base overflow-hidden">
+            <div class="p-5 border-b border-slate-100"><h3 class="font-bold text-slate-900">Idea Hub classroom needs</h3><p class="text-xs text-slate-500 mt-1">Delivery and receiving equipment from the same matching schools. Boards are included in the main inventory above; do not add these tables together. Historical total-only answers remain in Owned while their condition counts stay blank.</p></div>
+            <div class="overflow-x-auto"><table class="w-full text-sm text-left"><thead class="bg-slate-50"><tr><th scope="col" class="p-3 min-w-[150px]">Classroom</th><th scope="col" class="p-3 min-w-[170px]">Item</th><th scope="col" class="p-3">Condition coverage</th><th scope="col" class="p-3">Owned</th>@foreach(Digital::CONDITIONS as $title)<th scope="col" class="p-3 min-w-[110px]">{{ $title }}</th>@endforeach</tr></thead><tbody class="divide-y divide-slate-100">
+            @foreach($planning['hub'] as $row)<tr><td class="p-3">{{ $row['room'] }}</td><th scope="row" class="p-3 font-semibold">{{ $row['label'] }}</th><td class="p-3">{{ $row['assessed'] }} / {{ $row['reported'] }}</td><td class="p-3">{{ $row['owned'] === null ? '—' : number_format($row['owned']) }}</td>@foreach(Digital::CONDITIONS as $condition => $title)<td class="p-3">{{ $row[$condition] === null ? '—' : number_format($row[$condition]) }}</td>@endforeach</tr>@endforeach
+            </tbody></table></div>
+        </div>
     </section>
 </div>
 @endsection
