@@ -88,28 +88,7 @@ class SchoolController extends Controller
     {
         $school = School::findOrFail($id);
 
-        $validated = $request->validate([
-            'name' => 'required|string|max:191',
-            'censusNo' => 'nullable|string|max:191|unique:school,censusNo,' . $id,
-            'address' => 'nullable|string|max:191',
-            'landArea' => 'nullable|string|max:191',
-            'difficultyCategory' => 'nullable|string|max:100',
-            'contactNumber' => 'nullable|string|max:191',
-            'email' => 'nullable|email|max:191',
-            'schoolType' => 'nullable|string|max:191',
-            'eduZone' => 'nullable|string|max:191',
-            'eduDivision' => 'nullable|string|max:191',
-            'dsDivision' => 'nullable|string|max:191',
-            'gnDivision' => 'nullable|string|max:191',
-            'latitude' => 'nullable|numeric|between:-90,90',
-            'longitude' => 'nullable|numeric|between:-180,180',
-            'principalName' => 'nullable|string|max:191',
-            'principalNic' => 'nullable|string|max:191',
-            'principalMobile' => 'nullable|string|max:191',
-            'gradeStart' => 'nullable|integer|min:1|max:13',
-            'gradeEnd' => 'nullable|integer|min:1|max:13',
-            'sanctionedPositions' => 'nullable|integer|min:0',
-        ]);
+        $validated = $request->validate(School::profileValidationRules($id));
 
         $school->update($validated);
 

@@ -318,4 +318,89 @@ class SchoolExtendedFieldsTest extends TestCase
         $response->assertSee('bg-blue-100 text-blue-600', false);
         $response->assertSee('bg-pink-100 text-pink-600', false);
     }
+
+    public function test_school_admin_sees_complete_edit_school_form_and_can_update_extended_fields(): void
+    {
+        $school = School::create([
+            'id' => 'sch-admin-edit-test',
+            'name' => 'Hathota Amuna Maha Vidyalaya',
+            'censusNo' => '04143',
+            'schoolType' => '1C',
+            'gradeStart' => 1,
+            'gradeEnd' => 13,
+            'eduZone' => 'Wilgamuwa',
+            'eduDivision' => 'Laggala',
+        ]);
+
+        $this->actingAs(new User([
+            'id' => 'school-admin-user',
+            'name' => 'School Admin',
+            'email' => 'principal.04143@wilgamuwa.com',
+            'role' => User::ROLE_SCHOOL_ADMIN,
+            'schoolId' => $school->id,
+            'isActive' => true,
+        ]));
+
+        $formResponse = $this->get(route('school.profile.edit'));
+        $formResponse->assertOk();
+        $formResponse->assertSee('Edit School Information');
+        $formResponse->assertSee('Type II - Junior School (Grade 1-11)');
+        $formResponse->assertSee('Type III - Primary School (Grade 1-5)');
+        $formResponse->assertSee('School Land Area / ඉඩම් ප්‍රමාණය', false);
+        $formResponse->assertSee('School Difficulty Category / දුෂ්කරතා වර්ගීකරණය', false);
+        $formResponse->assertSee('Divisional Secretariat (DSD)', false);
+        $formResponse->assertSee('Grama Niladhari Division (GND)', false);
+        $formResponse->assertSee('Latitude / අක්ෂාංශය', false);
+        $formResponse->assertSee('Longitude / දේශාංශය', false);
+        $formResponse->assertSee('Education Zone / අධ්‍යාපන කලාපය', false);
+
+        $updateResponse = $this->put(route('school.profile.update'), [
+            'name' => 'Hathota Amuna Maha Vidyalaya Updated',
+            'censusNo' => '04143',
+            'schoolType' => 'Type II',
+            'gradeStart' => 1,
+            'gradeEnd' => 11,
+            'address' => 'Hathota Amuna, Laggala',
+            'landArea' => '2 Acres 3 Roods',
+            'difficultyCategory' => 'Very Difficult',
+            'eduZone' => 'Wilgamuwa',
+            'eduDivision' => 'Laggala',
+            'dsDivision' => 'Laggala-Pallegama',
+            'gnDivision' => 'Haththotaamuna',
+            'latitude' => 7.5123456,
+            'longitude' => 80.8123456,
+            'email' => 'haththota@zeowilgamuwa.lk',
+            'contactNumber' => '0662255111',
+            'principalName' => 'R.M. Palitha Rajasinghe',
+            'principalNic' => '197512345678',
+            'principalMobile' => '0770635363',
+            'sanctionedPositions' => 32,
+        ]);
+
+        $updateResponse->assertRedirect(route('dashboard'));
+        $updateResponse->assertSessionHas('success');
+
+        $this->assertDatabaseHas('school', [
+            'id' => $school->id,
+            'name' => 'Hathota Amuna Maha Vidyalaya Updated',
+            'schoolType' => 'Type II',
+            'gradeStart' => 1,
+            'gradeEnd' => 11,
+            'landArea' => '2 Acres 3 Roods',
+            'difficultyCategory' => 'Very Difficult',
+            'eduZone' => 'Wilgamuwa',
+            'eduDivision' => 'Laggala',
+            'dsDivision' => 'Laggala-Pallegama',
+            'gnDivision' => 'Haththotaamuna',
+            'sanctionedPositions' => 32,
+        ]);
+
+        $dashboardResponse = $this->get(route('dashboard'));
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertSee('2 Acres 3 Roods');
+        $dashboardResponse->assertSee('Laggala-Pallegama');
+        $dashboardResponse->assertSee('Haththotaamuna');
+        $dashboardResponse->assertSee('Very Difficult (ඉතා දුෂ්කර)');
+        $dashboardResponse->assertSee('View on Map');
+    }
 }

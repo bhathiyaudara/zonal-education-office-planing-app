@@ -45,19 +45,47 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-8">
             @foreach([
                 'Address' => $school->address,
+                'Land Area' => $school->landArea,
                 'Contact' => $school->contactNumber,
                 'Email' => $school->email,
                 'School Type' => $school->schoolType,
-                'Grade Range' => $school->gradeStart . ' - ' . $school->gradeEnd,
+                'Grade Range' => ($school->gradeStart ?? 1) . ' - ' . ($school->gradeEnd ?? 13),
+                'Education Zone' => $school->eduZone ?: 'Wilgamuwa',
+                'Education Division' => $school->eduDivision,
+                'DS Division (DSD)' => $school->dsDivision,
+                'GN Division (GND)' => $school->gnDivision,
                 'Principal' => $school->principalName,
                 'Principal NIC' => $school->principalNic,
                 'Principal Mobile' => $school->principalMobile,
             ] as $label => $value)
             <div class="flex items-start gap-3">
-                <span class="text-sm font-semibold text-slate-500 w-36 shrink-0">{{ $label }}:</span>
+                <span class="text-sm font-semibold text-slate-500 w-40 shrink-0">{{ $label }}:</span>
                 <span class="text-sm text-slate-800">{{ $value ?: '-' }}</span>
             </div>
             @endforeach
+
+            <div class="flex items-start gap-3">
+                <span class="text-sm font-semibold text-slate-500 w-40 shrink-0">Difficulty Category:</span>
+                @if($school->difficultyCategory)
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-bold border {{ $school->difficulty_badge_class }}">
+                        {{ $school->bilingual_difficulty }}
+                    </span>
+                @else
+                    <span class="text-sm text-slate-800">-</span>
+                @endif
+            </div>
+
+            <div class="flex items-start gap-3">
+                <span class="text-sm font-semibold text-slate-500 w-40 shrink-0">Coordinates:</span>
+                @if($school->latitude && $school->longitude)
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-mono font-bold text-slate-700">{{ number_format($school->latitude, 6) }}, {{ number_format($school->longitude, 6) }}</span>
+                        <a href="https://www.google.com/maps?q={{ $school->latitude }},{{ $school->longitude }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-blue-600 hover:underline">View on Map →</a>
+                    </div>
+                @else
+                    <span class="text-sm text-slate-800">-</span>
+                @endif
+            </div>
         </div>
     </div>
 
