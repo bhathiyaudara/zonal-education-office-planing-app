@@ -35,6 +35,7 @@ class DigitalInfrastructureTest extends TestCase
             $table->timestamp('createdAt')->nullable();
         });
         (require database_path('migrations/2026_12_02_000000_create_school_digital_infrastructure_table.php'))->up();
+        (require database_path('migrations/2026_12_02_000001_extend_digital_infrastructure_details.php'))->up();
         $this->school('a', 'School A');
         $this->school('b', 'School B', ['eduDivision' => 'Laggala']);
         $this->signIn();
@@ -63,6 +64,7 @@ class DigitalInfrastructureTest extends TestCase
             'labStatus' => 'none', 'labNeeded' => '1', 'labSpace' => 'repairable', 'repairCost' => '50000.50',
             'workingSmartClassrooms' => 0, 'faultySmartClassrooms' => 1, 'ideaHubStatus' => 'no',
             'maintenanceWorkshopsThisYear' => 2, 'lastMaintenanceDate' => null,
+            'maintenanceWorkshopsBefore' => 3, 'teachingClassrooms' => 12, 'learningClassrooms' => 8,
             'internetStatus' => 'none', 'connections' => [], 'lanStatus' => 'none', 'wifiStatus' => 'none',
             'priorityNeeds' => 'New lab', 'notes' => 'Assessment complete',
         ];
@@ -140,6 +142,10 @@ class DigitalInfrastructureTest extends TestCase
     {
         return [
             'negative count' => ['inventory.desktops.working', -1],
+            'negative previous maintenance' => ['maintenanceWorkshopsBefore', -1],
+            'missing teaching classrooms' => ['teachingClassrooms', ''],
+            'fractional learning classrooms' => ['learningClassrooms', 1.5],
+            'other equipment repair exceeds faulty' => ['inventory.otherEquipment.repair', 1],
             'fractional count' => ['inventory.tablets.working', 1.5],
             'repair exceeds faulty' => ['inventory.laptops.repair', 1],
             'future survey' => ['surveyDate', '2099-01-01'],
@@ -226,6 +232,57 @@ class DigitalInfrastructureTest extends TestCase
         $rows = array_map('str_getcsv', explode("\n", trim($all)));
         $this->assertCount(count($rows[0]), $rows[1]);
         $this->assertCount(count($rows[0]), $rows[2]);
+    }
+
+    public function test_reference_details_round_trip_and_export_availability_and_totals(): void
+    {
+        $data = $this->payload();
+        $data['inventory']['otherEquipment'] = ['working' => 2, 'faulty' => 4, 'repair' => 3, 'needed' => 1];
+        $data['inventory']['smartboards'] = ['working' => 1, 'faulty' => 2, 'repair' => 1, 'needed' => 0];
+        $data['workingSmartClassrooms'] = 2;
+        $data['faultySmartClassrooms'] = 1;
+        $data['lanStatus'] = 'faulty';
+        $data['wifiStatus'] = 'working';
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
+        $r = Digital::firstOrFail();
+        $this->assertSame(3, $r->deviceCount()); // Other equipment is supporting stock.
+        foreach (['maintenanceWorkshopsBefore', 'teachingClassrooms', 'learningClassrooms'] as $field) {
+            $this->assertEquals($data[$field], $r->$field);
+        }
+        $form = $this->get(route('zonal.digital.edit', 'a'))->assertOk();
+        foreach (['maintenanceWorkshopsBefore', 'teachingClassrooms', 'learningClassrooms', 'inventory[otherEquipment][faulty]'] as $field) {
+            $form->assertSee('name="'.$field.'"', false);
+        }
+        $form->assertSee('Yes / 3');
+        $csv = $this->get(route('zonal.digital.export', ['search' => 'School A']))->streamedContent();
+        $rows = array_map('str_getcsv', explode("\n", trim(substr($csv, 3))));
+        $row = array_combine($rows[0], $rows[1]);
+        foreach (['Maintenance workshops before this survey year' => '3', 'Teaching classrooms' => '12', 'Learning classrooms' => '8',
+            'Other equipment (not listed above) - Not working' => '4', 'Has computer lab' => 'No',
+            'Smart classrooms available' => 'Yes', 'Total smart classrooms' => '3', 'Smartboard available' => 'Yes',
+            'Total smartboards' => '3', 'Internet facility' => 'No', 'Internal network available' => 'Yes',
+            'Internal network working' => 'No', 'Wi-Fi available' => 'Yes', 'Wi-Fi working' => 'Yes'] as $column => $value) {
+            $this->assertSame($value, $row[$column], $column);
+        }
+    }
+
+    public function test_existing_reports_keep_uncollected_extension_answers_blank(): void
+    {
+        $migration = require database_path('migrations/2026_12_02_000001_extend_digital_infrastructure_details.php');
+        $migration->down();
+        $data = $this->payload();
+        unset($data['maintenanceWorkshopsBefore'], $data['teachingClassrooms'], $data['learningClassrooms'], $data['inventory']['otherEquipment']);
+        $legacy = Digital::create(array_merge($data, ['schoolId' => 'a', 'version' => 1]));
+        $migration->up();
+        $this->assertSame($data['inventory'], $legacy->fresh()->inventory);
+        $this->assertNull($legacy->fresh()->maintenanceWorkshopsBefore);
+        $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertSee('inventory[otherEquipment][faulty]', false);
+        $csv = $this->get(route('zonal.digital.export', ['search' => 'School A']))->streamedContent();
+        $rows = array_map('str_getcsv', explode("\n", trim(substr($csv, 3))));
+        $row = array_combine($rows[0], $rows[1]);
+        foreach (['Maintenance workshops before this survey year', 'Teaching classrooms', 'Learning classrooms', 'Other equipment (not listed above) - Not working'] as $column) {
+            $this->assertSame('', $row[$column], $column);
+        }
     }
 
     public function test_new_records_have_no_zeros_claimed_before_a_report_is_collected(): void

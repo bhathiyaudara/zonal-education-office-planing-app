@@ -9,9 +9,9 @@ Each school has one current report, with an assessment date, preparer's name, op
 The form captures:
 
 - Desktops, laptops, all-in-ones, tablets, smartboards (including Idea Hubs), and projectors: working, faulty, repair/replacement, and additional required counts.
-- Monitors, keyboards, mice, UPS units, printers/scanners, and headsets with the same condition/requirement breakdown.
+- Monitors, keyboards, mice, UPS units, printers/scanners, headsets, and other equipment with the same condition/requirement breakdown. Other equipment excludes anything counted in another row; describe it in remarks.
 - Device sufficiency, computer lab availability/usability, whether a lab is required, room readiness, and estimated repair cost in LKR.
-- Working/faulty smart classrooms, Idea Hub availability, maintenance workshops during the survey year, and last maintenance date.
+- Working/faulty smart classrooms, teaching classrooms, learning classrooms, Idea Hub availability, maintenance workshops during and before the survey year, and last maintenance date.
 - Internet status, up to ten connections with type/provider/allowance/monthly fee/speed, and wired LAN/Wi-Fi availability and working status.
 - Priority needs and remarks.
 
@@ -35,6 +35,16 @@ The detailed UTF-8 CSV includes all collected fields and connection details as J
 
 Reference workbook rows and screenshot sample values are not imported as school submissions. School staff must verify and enter their own current data.
 
+### Ministry reference fields
+
+The device inventory's **Working**, **Not working**, and **To repair / replace** columns cover the reference's work, damaged, and repair counts, including system units, monitors, keyboards, UPS, mice, laptops, all-in-ones and tablets. **Other equipment → Not working** records damaged other equipment.
+
+Computer lab, LAN and Wi-Fi choices combine availability and condition: “Yes — available and working/usable”, “Yes — available but not working/unusable”, or “No”. LAN/Wi-Fi can also be unassessed. Internet status distinguishes absence, installed but inactive, intermittent and active service; connection count is the number of connection rows. Each row records its type, allowance and monthly fee.
+
+Smart classroom and smartboard availability and totals are calculated from working plus faulty counts, shown in the form, and exported explicitly. This avoids contradictory Yes/No answers and inventory totals. The detailed CSV also exports separate availability/working answers for LAN and Wi-Fi, computer lab availability and internet facility availability.
+
+The extension migration adds nullable historical-maintenance and classroom counts without changing existing submissions. They remain blank in older reports until reviewed and saved. Newly introduced other-equipment counts also export blank for older reports until collected.
+
 ## Installation and deployment
 
 1. Back up the existing modified files and database before deployment.
@@ -50,6 +60,14 @@ Reference workbook rows and screenshot sample values are not imported as school 
 6. Verify the zonal overview, one collection form, all four primary filters, and both CSV exports. Verify school users cannot access another school's report. Do not create synthetic submissions in production.
 
 Rollback restores the backed-up routes, sidebar, School model, layout, and manifest. Retain the new table to preserve any collected reports; do not drop a populated table as part of a code rollback.
+
+For installations with the original module already deployed, run the additive extension before uploading its updated model, request, controller and edit view:
+
+```sh
+php artisan migrate --force --path=database/migrations/2026_12_02_000001_extend_digital_infrastructure_details.php
+```
+
+Fresh installations run both migrations in order. Retain extension columns on rollback to preserve collected answers.
 
 ## Verification
 

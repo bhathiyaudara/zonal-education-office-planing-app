@@ -3,9 +3,12 @@
 @section('content')
 @php
     use App\Models\DigitalInfrastructure as Digital;
-    $inventory = old('inventory', $report?->inventory ?? Digital::emptyInventory());
+    $submittedInventory = old('inventory', $report?->inventory ?? []);
+    $inventory = array_replace_recursive(Digital::emptyInventory(), is_array($submittedInventory) ? $submittedInventory : []);
     $connectionRows = old('connections', $report?->connections ?? []);
     $internetState = old('internetStatus', $report?->internetStatus ?? '');
+    $smartClassrooms = [old('workingSmartClassrooms', $report?->workingSmartClassrooms ?? 0), old('faultySmartClassrooms', $report?->faultySmartClassrooms ?? 0)];
+    $boardTotal = (int) data_get($inventory, 'smartboards.working', 0) + (int) data_get($inventory, 'smartboards.faulty', 0);
 @endphp
 <div class="space-y-6 min-w-0">
     <div class="zems-header">
@@ -30,7 +33,7 @@
     </div>
     @endif
 
-    <form action="{{ $saveUrl }}" method="POST" class="space-y-6" x-data="{ connectionRows: @js(array_values($connectionRows ?? [])), internetState: @js($internetState) }">
+    <form action="{{ $saveUrl }}" method="POST" class="space-y-6" x-data="{ connectionRows: @js(array_values($connectionRows ?? [])), internetState: @js($internetState), inventory: @js($inventory), smartClassrooms: @js($smartClassrooms) }">
         @csrf
         @method('PUT')
         <input type="hidden" name="version" value="{{ old('version', $report?->version ?? 0) }}">
@@ -58,7 +61,7 @@
                             <th scope="row" class="p-3 text-left font-semibold text-slate-700">{{ $label }}</th>
                             @foreach(Digital::CONDITIONS as $condition => $title)
                             <td class="p-2">
-                                <input type="number" min="0" max="100000" step="1" required name="inventory[{{ $key }}][{{ $condition }}]" value="{{ data_get($inventory, "$key.$condition", 0) }}" aria-label="{{ $label }} — {{ $title }}" class="zems-input min-w-[90px]">
+                                <input type="number" min="0" max="100000" step="1" required name="inventory[{{ $key }}][{{ $condition }}]" value="{{ data_get($inventory, "$key.$condition", 0) }}" x-model="inventory.{{ $key }}.{{ $condition }}" aria-label="{{ $label }} — {{ $title }}" class="zems-input min-w-[90px]">
                                 @error("inventory.$key.$condition")<p class="text-xs text-rose-700 mt-1">{{ $message }}</p>@enderror
                             </td>
                             @endforeach
@@ -68,22 +71,30 @@
                 </table>
             </div>
             <div class="max-w-xl"><x-digital-select name="deviceSufficiency" label="Are the available working devices sufficient for school needs?" :value="$report?->deviceSufficiency" :options="['sufficient' => 'Sufficient', 'insufficient' => 'Insufficient — more devices are required']" /></div>
-            <p class="text-xs text-slate-500">Smartboard counts include Idea Hub boards. Count each physical unit once. Monitors and peripherals are not complete computers.</p>
+            <p class="text-xs text-slate-500">Smartboard counts include Idea Hub boards. Count each physical unit once. Monitors and peripherals are not complete computers. Use “Other equipment” only for items not already counted in another row, and describe them in remarks.</p>
         </section>
 
         <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="facilities-heading">
             <div><h2 id="facilities-heading" class="text-lg font-bold text-slate-900">03 · Computer lab & smart facilities</h2><p class="text-sm text-slate-500 mt-1">Record both the existing facilities and the school's remaining requirements.</p></div>
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                <x-digital-select name="labStatus" label="Current computer lab" :value="$report?->labStatus" :options="Digital::LAB" />
+                <x-digital-select name="labStatus" label="Has a computer lab / current condition" :value="$report?->labStatus" :options="Digital::LAB" />
                 <x-digital-select name="labNeeded" label="Does the school require a computer lab?" :value="$report ? (int) $report->labNeeded : null" :options="[1 => 'Yes', 0 => 'No']" />
                 <x-digital-select name="labSpace" label="Space for a new / improved lab" :value="$report?->labSpace" :options="Digital::SPACE" />
                 <x-digital-field name="repairCost" label="Estimated room repair cost (LKR)" type="number" :value="$report?->repairCost" min="0" max="999999999999.99" step="0.01" />
-                <x-digital-field name="workingSmartClassrooms" label="Working smart classrooms" type="number" :value="$report?->workingSmartClassrooms ?? 0" :required="true" min="0" max="10000" />
-                <x-digital-field name="faultySmartClassrooms" label="Unusable smart classrooms" type="number" :value="$report?->faultySmartClassrooms ?? 0" :required="true" min="0" max="10000" />
+                <x-digital-field name="workingSmartClassrooms" label="Working smart classrooms" type="number" :value="$report?->workingSmartClassrooms ?? 0" :required="true" min="0" max="10000" x-model="smartClassrooms[0]" />
+                <x-digital-field name="faultySmartClassrooms" label="Unusable smart classrooms" type="number" :value="$report?->faultySmartClassrooms ?? 0" :required="true" min="0" max="10000" x-model="smartClassrooms[1]" />
+                <x-digital-field name="teachingClassrooms" label="Teaching classrooms" type="number" :value="$report?->teachingClassrooms" :required="true" min="0" max="10000" />
+                <x-digital-field name="learningClassrooms" label="Learning classrooms" type="number" :value="$report?->learningClassrooms" :required="true" min="0" max="10000" />
                 <x-digital-select name="ideaHubStatus" label="Idea Hub solution available?" :value="$report?->ideaHubStatus" :options="['yes' => 'Yes', 'no' => 'No', 'unknown' => 'Not assessed']" />
                 <x-digital-field name="maintenanceWorkshopsThisYear" label="Maintenance workshops this survey year" type="number" :value="$report?->maintenanceWorkshopsThisYear ?? 0" :required="true" min="0" max="1000" />
+                <x-digital-field name="maintenanceWorkshopsBefore" label="Maintenance workshops before this survey year" type="number" :value="$report?->maintenanceWorkshopsBefore" :required="true" min="0" max="100000" />
                 <x-digital-field name="lastMaintenanceDate" label="Last equipment maintenance" type="date" :value="$report?->lastMaintenanceDate?->format('Y-m-d')" :max="now()->format('Y-m-d')" />
             </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl bg-slate-50 p-4 text-sm" aria-live="polite">
+                <p><span class="font-semibold">Smart classrooms available / total:</span> <output x-text="((Number(smartClassrooms[0]) + Number(smartClassrooms[1])) > 0 ? 'Yes' : 'No') + ' / ' + (Number(smartClassrooms[0]) + Number(smartClassrooms[1]))">{{ array_sum($smartClassrooms) > 0 ? 'Yes' : 'No' }} / {{ array_sum($smartClassrooms) }}</output></p>
+                <p><span class="font-semibold">Smartboards available / total:</span> <output x-text="((Number(inventory.smartboards.working) + Number(inventory.smartboards.faulty)) > 0 ? 'Yes' : 'No') + ' / ' + (Number(inventory.smartboards.working) + Number(inventory.smartboards.faulty))">{{ $boardTotal > 0 ? 'Yes' : 'No' }} / {{ $boardTotal }}</output></p>
+            </div>
+            <p class="text-xs text-slate-500">Availability and totals are calculated from working and not-working counts. Enter 0 for verified absence in the classroom and maintenance fields.</p>
         </section>
 
         <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="network-heading">

@@ -159,16 +159,26 @@ class DigitalInfrastructureController extends Controller
                     }
                 }
                 $headers = array_merge($headers, ['Lab status', 'Lab required', 'Lab space', 'Repair cost (LKR)', 'Working smart classrooms', 'Faulty smart classrooms', 'Idea Hub', 'Maintenance workshops this year', 'Last maintenance date', 'Internet status', 'Number of connections', 'Connection details (JSON)', 'LAN status', 'Wi-Fi status', 'Priority needs', 'Notes', 'Last updated']);
+                $headers = array_merge($headers, ['Maintenance workshops before this survey year', 'Teaching classrooms', 'Learning classrooms', 'Has computer lab', 'Smart classrooms available', 'Total smart classrooms', 'Smartboard available', 'Total smartboards', 'Internet facility', 'Internal network available', 'Internal network working', 'Wi-Fi available', 'Wi-Fi working']);
                 $this->csv($handle, $headers);
                 foreach ($rows as $school) {
                     $r = $school->digitalInfrastructure;
                     $row = [$school->censusNo, $school->name, $school->eduDivision, $school->eduZone, $school->schoolType, $school->category, $this->gradeBand($school), $r ? 'Reported' : 'Not yet reported', $r?->surveyDate?->format('Y-m-d'), $r?->reporterName, $r?->secondaryStudents, $r?->grade6Students, $r?->deviceSufficiency, $r?->deviceCount(), $r?->deviceCount('working')];
                     foreach (Digital::inventoryTypes() as $type => $label) {
                         foreach (Digital::CONDITIONS as $key => $condition) {
-                            $row[] = $r ? $r->countFor($type, $key) : null;
+                            // Newly added equipment must remain blank in older reports until assessed.
+                            $row[] = $r ? data_get($r->inventory, "$type.$key") : null;
                         }
                     }
                     $row = array_merge($row, [$r ? Digital::LAB[$r->labStatus] : null, $r ? ($r->labNeeded ? 'Yes' : 'No') : null, $r ? Digital::SPACE[$r->labSpace] : null, $r?->repairCost, $r?->workingSmartClassrooms, $r?->faultySmartClassrooms, $r?->ideaHubStatus, $r?->maintenanceWorkshopsThisYear, $r?->lastMaintenanceDate?->format('Y-m-d'), $r ? Digital::INTERNET[$r->internetStatus] : null, $r ? count($r->connections ?? []) : null, $r ? json_encode($r->connections, JSON_UNESCAPED_UNICODE) : null, $r ? Digital::NETWORK[$r->lanStatus] : null, $r ? Digital::NETWORK[$r->wifiStatus] : null, $r?->priorityNeeds, $r?->notes, $r?->updated_at?->format('Y-m-d H:i:s')]);
+                    $classrooms = $r ? $r->workingSmartClassrooms + $r->faultySmartClassrooms : null;
+                    $boards = $r ? $r->countFor('smartboards', 'working') + $r->countFor('smartboards', 'faulty') : null;
+                    $availability = fn ($status, $workingOnly = false) => $status === null ? null : ($status === 'unknown' ? 'Not assessed' : (in_array($status, $workingOnly ? ['working'] : ['working', 'faulty', 'active', 'intermittent', 'inactive'], true) ? 'Yes' : 'No'));
+                    $row = array_merge($row, [$r?->maintenanceWorkshopsBefore, $r?->teachingClassrooms, $r?->learningClassrooms,
+                        $availability($r?->labStatus), $r ? ($classrooms > 0 ? 'Yes' : 'No') : null, $classrooms,
+                        $r ? ($boards > 0 ? 'Yes' : 'No') : null, $boards, $availability($r?->internetStatus),
+                        $availability($r?->lanStatus), $availability($r?->lanStatus, true),
+                        $availability($r?->wifiStatus), $availability($r?->wifiStatus, true)]);
                     $this->csv($handle, $row);
                 }
             }

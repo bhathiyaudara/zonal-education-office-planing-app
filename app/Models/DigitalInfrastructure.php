@@ -33,6 +33,7 @@ class DigitalInfrastructure extends Model
     public const PERIPHERALS = [
         'monitors' => 'Monitors', 'keyboards' => 'Keyboards', 'mice' => 'Mice',
         'ups' => 'UPS units', 'printers' => 'Printers / scanners', 'headsets' => 'Headsets',
+        'otherEquipment' => 'Other equipment (not listed above)',
     ];
 
     public const CONDITIONS = [
@@ -47,13 +48,13 @@ class DigitalInfrastructure extends Model
     ];
 
     public const NETWORK = [
-        'working' => 'Available and working', 'faulty' => 'Available but not working',
-        'none' => 'Not available', 'unknown' => 'Not assessed',
+        'working' => 'Yes — available and working', 'faulty' => 'Yes — available but not working',
+        'none' => 'No — not available', 'unknown' => 'Not assessed',
     ];
 
     public const LAB = [
-        'working' => 'Available and usable', 'faulty' => 'Available but unusable',
-        'none' => 'No computer lab',
+        'working' => 'Yes — available and usable', 'faulty' => 'Yes — available but unusable',
+        'none' => 'No — no computer lab',
     ];
 
     public const SPACE = [
