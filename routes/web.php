@@ -78,6 +78,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/users', [Zonal\UserController::class, 'index'])->name('zonal.users');
         Route::post('/users', [Zonal\UserController::class, 'store'])->name('zonal.users.store');
         Route::put('/users/{id}', [Zonal\UserController::class, 'update'])->name('zonal.users.update');
+        Route::post('/users/{id}/reset-password', [Zonal\UserController::class, 'resetPassword'])->name('zonal.users.reset-password');
         Route::delete('/users/{id}', [Zonal\UserController::class, 'destroy'])->name('zonal.users.destroy');
 
         // Audit
