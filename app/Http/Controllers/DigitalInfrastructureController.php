@@ -174,7 +174,7 @@ class DigitalInfrastructureController extends Controller
                     }
                     $row = array_merge($row, [$r ? Digital::LAB[$r->labStatus] : null, $r ? ($r->labNeeded ? 'Yes' : 'No') : null, $r ? Digital::SPACE[$r->labSpace] : null, $r?->repairCost, $r?->workingSmartClassrooms, $r?->faultySmartClassrooms, $r?->ideaHubStatus, $r?->maintenanceWorkshopsThisYear, $r?->lastMaintenanceDate?->format('Y-m-d'), $r ? Digital::INTERNET[$r->internetStatus] : null, $r ? count($r->connections ?? []) : null, $r ? json_encode($r->connections, JSON_UNESCAPED_UNICODE) : null, $r ? Digital::NETWORK[$r->lanStatus] : null, $r ? Digital::NETWORK[$r->wifiStatus] : null, $r?->priorityNeeds, $r?->notes, $r?->updated_at?->format('Y-m-d H:i:s')]);
                     $classrooms = $r ? $r->workingSmartClassrooms + $r->faultySmartClassrooms : null;
-                    $boards = $r ? $r->countFor('smartboards', 'working') + $r->countFor('smartboards', 'faulty') : null;
+                    $boards = $r?->smartboardCount();
                     $availability = fn ($status, $workingOnly = false) => $status === null ? null : ($status === 'unknown' ? 'Not assessed' : (in_array($status, $workingOnly ? ['working'] : ['working', 'faulty', 'active', 'intermittent', 'inactive'], true) ? 'Yes' : 'No'));
                     $row = array_merge($row, [$r?->maintenanceWorkshopsBefore, $r?->teachingClassrooms, $r?->learningClassrooms,
                         $availability($r?->labStatus), $r ? ($classrooms > 0 ? 'Yes' : 'No') : null, $classrooms,

@@ -8,7 +8,7 @@
     $connectionRows = old('connections', $report?->connections ?? []);
     $internetState = old('internetStatus', $report?->internetStatus ?? '');
     $smartClassrooms = [old('workingSmartClassrooms', $report?->workingSmartClassrooms ?? 0), old('faultySmartClassrooms', $report?->faultySmartClassrooms ?? 0)];
-    $boardTotal = (int) data_get($inventory, 'smartboards.working', 0) + (int) data_get($inventory, 'smartboards.faulty', 0);
+    $boardTotal = collect(Digital::SMARTBOARD_TYPES)->sum(fn ($type) => (int) data_get($inventory, "$type.working", 0) + (int) data_get($inventory, "$type.faulty", 0));
 @endphp
 <div class="space-y-6 min-w-0">
     <div class="zems-header">
@@ -29,7 +29,7 @@
     </div>
     @endif
 
-    <form action="{{ $saveUrl }}" method="POST" class="space-y-6" x-data="{ connectionRows: @js(array_values($connectionRows ?? [])), internetState: @js($internetState), inventory: @js($inventory), smartClassrooms: @js($smartClassrooms) }">
+    <form action="{{ $saveUrl }}" method="POST" class="space-y-6" x-data="{ connectionRows: @js(array_values($connectionRows ?? [])), internetState: @js($internetState), inventory: @js($inventory), smartClassrooms: @js($smartClassrooms), get smartboardTotal() { return @js(Digital::SMARTBOARD_TYPES).reduce((total, type) => total + Number(this.inventory[type].working || 0) + Number(this.inventory[type].faulty || 0), 0) } }">
         @csrf
         @method('PUT')
         <input type="hidden" name="version" value="{{ old('version', $report?->version ?? 0) }}">
@@ -42,9 +42,12 @@
                     <thead><tr class="bg-slate-50 text-left"><th scope="col" class="p-3 min-w-[180px]">Equipment</th>@foreach(Digital::CONDITIONS as $label)<th scope="col" class="p-3 min-w-[120px]">{{ $label }}</th>@endforeach</tr></thead>
                     <tbody>
                         @foreach(Digital::inventoryTypes() as $key => $label)
-                        @if($key === 'monitors')<tr><th colspan="5" class="p-3 text-left text-slate-500 bg-slate-50">Supporting equipment · excluded from digital device totals</th></tr>@endif
+                        @if(isset(Digital::LEGACY_ITEMS[$key]) && !collect(Digital::CONDITIONS)->keys()->contains(fn ($condition) => (int) data_get($inventory, "$key.$condition", 0) > 0))
+                        <tr hidden><td colspan="5">@foreach(Digital::CONDITIONS as $condition => $title)<input type="hidden" name="inventory[{{ $key }}][{{ $condition }}]" value="0">@endforeach</td></tr>
+                        @continue
+                        @endif
                         <tr class="border-b border-slate-100">
-                            <th scope="row" class="p-3 text-left font-semibold text-slate-700">{{ $label }}</th>
+                            <th scope="row" class="p-3 text-left font-semibold text-slate-700">{{ $label }}@if(isset(Digital::LEGACY_ITEMS[$key]))<p class="text-xs font-normal text-amber-700 mt-1">Move these previous counts into the separate item rows, then set this row to 0. Count each item once.</p>@endif</th>
                             @foreach(Digital::CONDITIONS as $condition => $title)
                             <td class="p-2">
                                 <input type="number" min="0" max="100000" step="1" required name="inventory[{{ $key }}][{{ $condition }}]" value="{{ data_get($inventory, "$key.$condition", 0) }}" x-model="inventory.{{ $key }}.{{ $condition }}" aria-label="{{ $label }} — {{ $title }}" class="zems-input min-w-[90px]">
@@ -57,7 +60,7 @@
                 </table>
             </div>
             <div class="max-w-xl"><x-digital-select name="deviceSufficiency" label="Are the available working devices sufficient for school needs?" :value="$report?->deviceSufficiency" :options="['sufficient' => 'Sufficient', 'insufficient' => 'Insufficient — more devices are required']" /></div>
-            <p class="text-xs text-slate-500">Smartboard counts include Idea Hub boards. Count each physical unit once. Monitors and peripherals are not complete computers. Use “Other equipment” only for items not already counted in another row, and describe them in remarks.</p>
+            <p class="text-xs text-slate-500">Count each physical item once. Record desktop system units and monitors separately. Choose one smartboard row per board: Android / other OS without OPS, or with an OPS computer (including boards that also run Android). Include Idea Hub boards in the appropriate row. An OPS computer inside a board is not a separate desktop system unit. Use “Other equipment” only for unlisted items and describe them in remarks.</p>
         </section>
 
         <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="facilities-heading">
@@ -78,7 +81,7 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl bg-slate-50 p-4 text-sm" aria-live="polite">
                 <p><span class="font-semibold">Smart classrooms available / total:</span> <output x-text="((Number(smartClassrooms[0]) + Number(smartClassrooms[1])) > 0 ? 'Yes' : 'No') + ' / ' + (Number(smartClassrooms[0]) + Number(smartClassrooms[1]))">{{ array_sum($smartClassrooms) > 0 ? 'Yes' : 'No' }} / {{ array_sum($smartClassrooms) }}</output></p>
-                <p><span class="font-semibold">Smartboards available / total:</span> <output x-text="((Number(inventory.smartboards.working) + Number(inventory.smartboards.faulty)) > 0 ? 'Yes' : 'No') + ' / ' + (Number(inventory.smartboards.working) + Number(inventory.smartboards.faulty))">{{ $boardTotal > 0 ? 'Yes' : 'No' }} / {{ $boardTotal }}</output></p>
+                <p><span class="font-semibold">Smartboards available / total:</span> <output x-text="(smartboardTotal > 0 ? 'Yes' : 'No') + ' / ' + smartboardTotal">{{ $boardTotal > 0 ? 'Yes' : 'No' }} / {{ $boardTotal }}</output></p>
             </div>
             <p class="text-xs text-slate-500">Availability and totals are calculated from working and not-working counts. Enter 0 for verified absence in the classroom and maintenance fields.</p>
         </section>

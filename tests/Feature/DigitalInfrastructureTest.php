@@ -168,6 +168,8 @@ class DigitalInfrastructureTest extends TestCase
     {
         return [
             'negative count' => ['inventory.desktops.working', -1],
+            'negative scanner count' => ['inventory.scanners.working', -1],
+            'OPS repairs exceed faulty' => ['inventory.smartboardsWithOps.repair', 1],
             'negative previous maintenance' => ['maintenanceWorkshopsBefore', -1],
             'missing teaching classrooms' => ['teachingClassrooms', ''],
             'fractional learning classrooms' => ['learningClassrooms', 1.5],
@@ -289,6 +291,68 @@ class DigitalInfrastructureTest extends TestCase
             'Internal network working' => 'No', 'Wi-Fi available' => 'Yes', 'Wi-Fi working' => 'Yes'] as $column => $value) {
             $this->assertSame($value, $row[$column], $column);
         }
+    }
+
+    public function test_individual_items_and_both_smartboard_types_save_filter_and_export(): void
+    {
+        $data = $this->payload();
+        $data['inventory']['smartboardsWithoutOps']['working'] = 2;
+        $data['inventory']['smartboardsWithOps'] = ['working' => 1, 'faulty' => 1, 'repair' => 1, 'needed' => 0];
+        $data['inventory']['printersOnly']['working'] = 3;
+        $data['inventory']['scanners']['working'] = 5;
+        $data['inventory']['monitors']['working'] = 6;
+        $data['inventory']['desktops']['working'] = 4;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
+        $r = Digital::firstOrFail();
+        $this->assertSame($data['inventory'], $r->inventory);
+        $this->assertSame(4, $r->smartboardCount());
+        $this->assertSame(3, $r->smartboardCount('working'));
+        $this->assertSame(8, $r->deviceCount());
+        foreach (['multiple_smartboards', 'faulty_smartboards'] as $filter) {
+            $response = $this->get(route('zonal.digital.index', ['need' => $filter]))->assertOk();
+            $this->assertSame(['a'], $response->viewData('schools')->pluck('id')->all());
+        }
+        $this->assertFalse(Digital::matchesFilter($r, 'no_smartboards'));
+        $form = $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertDontSee('Supporting equipment');
+        foreach (['Desktop system units', 'Desktop monitors', 'Printers', 'Scanners', 'Smartboards — Android / other OS, without OPS', 'Smartboards — with OPS computer'] as $label) {
+            $form->assertSee($label);
+        }
+        $form->assertSee('Yes / 4');
+        $csv = $this->get(route('zonal.digital.export', ['search' => 'School A']))->streamedContent();
+        $rows = array_map('str_getcsv', explode("\n", trim(substr($csv, 3))));
+        $row = array_combine($rows[0], $rows[1]);
+        foreach (['Printers - Working' => '3', 'Scanners - Working' => '5', 'Total smartboards' => '4',
+            'Smartboards — Android / other OS, without OPS - Working' => '2', 'Smartboards — with OPS computer - Not working' => '1'] as $column => $value) {
+            $this->assertSame($value, $row[$column], $column);
+        }
+    }
+
+    public function test_older_combined_counts_are_preserved_until_school_staff_classify_them(): void
+    {
+        $inventory = Digital::emptyInventory();
+        unset($inventory['printersOnly'], $inventory['scanners'], $inventory['smartboardsWithoutOps'], $inventory['smartboardsWithOps']);
+        $inventory['printers']['working'] = 3;
+        $inventory['smartboards']['working'] = 2;
+        $r = $this->report('a', ['inventory' => $inventory]);
+        $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertSee('Previously combined printer / scanner count')
+            ->assertSee('Previously recorded smartboards')->assertSee('Yes / 2');
+        $this->assertSame(2, $r->smartboardCount());
+        $data = $this->payload();
+        $data['version'] = 1;
+        $data['inventory'] = array_replace_recursive(Digital::emptyInventory(), $inventory);
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
+        $this->assertSame(3, $r->fresh()->countFor('printers', 'working'));
+        $this->assertSame(2, $r->fresh()->smartboardCount());
+        $data['version'] = 2;
+        $data['inventory']['printers']['working'] = 0;
+        $data['inventory']['printersOnly']['working'] = 1;
+        $data['inventory']['scanners']['working'] = 2;
+        $data['inventory']['smartboards']['working'] = 0;
+        $data['inventory']['smartboardsWithOps']['working'] = 2;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
+        $this->assertSame(2, $r->fresh()->smartboardCount());
+        $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertDontSee('Previously combined printer / scanner count')
+            ->assertDontSee('Previously recorded smartboards');
     }
 
     public function test_existing_reports_keep_uncollected_extension_answers_blank(): void

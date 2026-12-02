@@ -8,8 +8,7 @@ Each school has one current report. The form starts with devices and equipment; 
 
 The form captures:
 
-- Desktops, laptops, all-in-ones, tablets, smartboards (including Idea Hubs), and projectors: working, faulty, repair/replacement, and additional required counts.
-- Monitors, keyboards, mice, UPS units, printers/scanners, headsets, and other equipment with the same condition/requirement breakdown. Other equipment excludes anything counted in another row; describe it in remarks.
+- One flat item list: desktop system units, laptops, all-in-ones, tablets, smartboards without OPS (Android or another OS), smartboards with an OPS computer, projectors, desktop monitors, keyboards, mice, UPS units, printers, scanners, headsets, and other equipment. Every item has working, faulty, repair/replacement, and additional required counts. Other equipment excludes anything counted in another row; describe it in remarks.
 - Device sufficiency, computer lab availability/usability, whether a lab is required, room readiness, and estimated repair cost in LKR.
 - Working/faulty smart classrooms, teaching classrooms, learning classrooms, Idea Hub availability, maintenance workshops during and before the survey year, and last maintenance date.
 - Internet status, up to ten connections with type/provider/allowance/monthly fee/speed, and wired LAN/Wi-Fi availability and working status.
@@ -17,7 +16,9 @@ The form captures:
 
 Zero means a verified absence. Equipment counts start at zero and must be reviewed before submission. On the zonal overview, a school without a saved report is **Not yet reported**; it is never included in zero-device, missing-smartboard, lab-need, or connectivity-need counts.
 
-Repair/replacement counts are a subset of faulty stock. Additional required counts describe new equipment beyond the existing stock, and require an insufficient-device assessment. Each unit must be counted once: a monitor is not a desktop, and an Idea Hub board is included in the smartboard count.
+Repair/replacement counts are a subset of faulty stock. Additional required counts describe new equipment beyond the existing stock, and require an insufficient-device assessment. Each unit must be counted once: desktop system units and monitors have separate rows. An Idea Hub board goes in the appropriate smartboard row. A board with both Android and OPS is counted only in the OPS row; its integrated OPS computer is not an additional desktop system unit.
+
+Older combined printer/scanner and unclassified smartboard counts remain stored under their original inventory keys. If nonzero, the form displays those answers with instructions to move them into the separate rows and set the previous count to zero. Empty legacy rows are hidden. No historical totals are guessed or discarded. Both new smartboard types and any remaining unclassified boards count in smartboard filters, dashboard totals and exports.
 
 ## Filters and exports
 
@@ -27,7 +28,7 @@ The overview combines school/census search, division, school type, grade range, 
 - No working smartboard, faulty smartboards, exactly one working board, or multiple working boards.
 - No working digital devices; no computer lab; no active internet; fibre connection; not yet reported.
 
-“No digital devices” includes both working and faulty stock across the six main device types. Supporting peripherals are excluded. “No working devices” is a separate filter. “No active internet” includes no connection and installed-but-inactive connections; intermittent and unassessed connections are distinct statuses.
+“No digital devices” includes working and faulty desktop system units, laptops, all-in-ones, tablets, both smartboard types, unclassified legacy smartboards and projectors. Component and accessory counts are excluded from this metric to avoid treating monitors as complete computers. The collection form presents all items in one list. “No working devices” is a separate filter. “No active internet” includes no connection and installed-but-inactive connections; intermittent and unassessed connections are distinct statuses.
 
 Cards and the grade-range summary use the selected school, division, type, grade, and active-school filters. The infrastructure filter applies to the school list and detailed CSV. The summary compares all infrastructure needs within the same school selection. Counts represent schools, not devices.
 

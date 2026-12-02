@@ -20,21 +20,30 @@ class DigitalInfrastructure extends Model
         'version' => 'integer',
     ];
 
-    // These six types count as digital devices. Peripherals are tracked separately.
+    // Complete devices count toward school device totals; component items do not.
     public const DEVICES = [
-        'desktops' => 'Desktop computers / system units',
+        'desktops' => 'Desktop system units',
         'laptops' => 'Laptops',
         'allInOnes' => 'All-in-one computers',
         'tablets' => 'Tablets',
-        'smartboards' => 'Smartboards (including Idea Hubs)',
+        'smartboardsWithoutOps' => 'Smartboards — Android / other OS, without OPS',
+        'smartboardsWithOps' => 'Smartboards — with OPS computer',
         'projectors' => 'Multimedia projectors',
     ];
 
     public const PERIPHERALS = [
-        'monitors' => 'Monitors', 'keyboards' => 'Keyboards', 'mice' => 'Mice',
-        'ups' => 'UPS units', 'printers' => 'Printers / scanners', 'headsets' => 'Headsets',
+        'monitors' => 'Desktop monitors', 'keyboards' => 'Keyboards', 'mice' => 'Mice',
+        'ups' => 'UPS units', 'printersOnly' => 'Printers', 'scanners' => 'Scanners', 'headsets' => 'Headsets',
         'otherEquipment' => 'Other equipment (not listed above)',
     ];
+
+    // Preserve older combined answers until school staff can classify them.
+    public const LEGACY_ITEMS = [
+        'smartboards' => 'Previously recorded smartboards — OPS type not recorded',
+        'printers' => 'Previously combined printer / scanner count',
+    ];
+
+    public const SMARTBOARD_TYPES = ['smartboardsWithoutOps', 'smartboardsWithOps', 'smartboards'];
 
     public const CONDITIONS = [
         'working' => 'Working', 'faulty' => 'Not working',
@@ -78,7 +87,7 @@ class DigitalInfrastructure extends Model
 
     public static function inventoryTypes(): array
     {
-        return self::DEVICES + self::PERIPHERALS;
+        return self::DEVICES + self::PERIPHERALS + self::LEGACY_ITEMS;
     }
 
     public static function emptyInventory(): array
@@ -93,7 +102,7 @@ class DigitalInfrastructure extends Model
 
     public function deviceCount(?string $condition = null): int
     {
-        return collect(array_keys(self::DEVICES))->sum(fn ($type) => $condition
+        return collect(array_merge(array_keys(self::DEVICES), ['smartboards']))->sum(fn ($type) => $condition
             ? $this->countFor($type, $condition)
             : $this->countFor($type, 'working') + $this->countFor($type, 'faulty'));
     }
@@ -101,6 +110,13 @@ class DigitalInfrastructure extends Model
     public function countFor(string $type, string $condition): int
     {
         return (int) data_get($this->inventory, "$type.$condition", 0);
+    }
+
+    public function smartboardCount(?string $condition = null): int
+    {
+        return collect(self::SMARTBOARD_TYPES)->sum(fn ($type) => $condition
+            ? $this->countFor($type, $condition)
+            : $this->countFor($type, 'working') + $this->countFor($type, 'faulty'));
     }
 
     public function hasFibre(): bool
@@ -120,8 +136,8 @@ class DigitalInfrastructure extends Model
             return false;
         }
 
-        $working = $report->countFor('smartboards', 'working');
-        $faulty = $report->countFor('smartboards', 'faulty');
+        $working = $report->smartboardCount('working');
+        $faulty = $report->smartboardCount('faulty');
 
         return match ($filter) {
             'no_smartboards' => $working + $faulty === 0,
