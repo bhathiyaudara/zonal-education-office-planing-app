@@ -252,6 +252,31 @@ class ExportAllPagesTest extends TestCase
         ]);
     }
 
+    public function test_school_teacher_directory_layout_and_filtered_pagination(): void
+    {
+        for ($i = 1; $i <= 21; $i++) {
+            Teacher::create([
+                'id' => 'directory-'.$i, 'schoolId' => $this->school1->id,
+                'fullName' => sprintf('Teacher %02d', $i), 'nic' => 'test-'.$i,
+            ]);
+        }
+        Teacher::create(['id' => 'other-school', 'schoolId' => $this->school2->id, 'fullName' => 'Teacher from another school']);
+
+        $response = $this->actingAs($this->schoolAdmin)->get(route('school.teachers', ['search' => 'Teacher']))->assertOk();
+        $response->assertDontSee('Teacher from another school');
+        $dom = new \DOMDocument();
+        @$dom->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($dom);
+        $header = '//main//div[contains(concat(" ", normalize-space(@class), " "), " zems-header ")]';
+        $this->assertSame(1, $xpath->query($header)->length);
+        $this->assertSame(0, $xpath->query($header.'//table | '.$header.'//form | '.$header.'//nav')->length, 'Directory controls and table must sit outside the gradient header.');
+        $this->assertSame(1, $xpath->query('//main//table')->length);
+        $this->assertSame(1, $xpath->query('//main//form[@role="search"]//input[@name="search"]')->length);
+        $next = $response->viewData('teachers')->nextPageUrl();
+        $this->assertStringContainsString('search=Teacher', $next);
+        $this->get($next)->assertOk()->assertViewHas('teachers', fn ($teachers) => $teachers->count() === 1 && $teachers->first()->fullName === 'Teacher 21');
+    }
+
     public function test_zonal_teachers_export_contains_all_columns_and_respects_filter(): void
     {
         Teacher::create([

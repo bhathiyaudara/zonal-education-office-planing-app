@@ -31,7 +31,7 @@ class TeacherController extends Controller
             });
         }
 
-        $teachers = $query->orderBy('fullName')->paginate(20);
+        $teachers = $query->orderBy('fullName')->paginate(20)->withQueryString();
         return view('dashboard.school.teachers.index', compact('school', 'teachers'));
     }
 
