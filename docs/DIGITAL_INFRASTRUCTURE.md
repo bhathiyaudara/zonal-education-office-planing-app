@@ -39,6 +39,8 @@ Six planning cards show working complete digital devices, inventory repair units
 
 Item-by-item inventory and delivery/receiving Idea Hub tables show working, faulty, repair and additional-needed totals plus assessment coverage. Idea Hub tables also retain historical owned totals. Uncollected conditions display a dash, never a guessed zero. Idea Hub boards already appear in the main smartboard inventory; these tables must not be added together.
 
+The school directory, inventory priorities and Idea Hub needs use labeled record cards below 1600px and fixed-layout wrapping tables on wider screens. Every field remains visible without horizontal table scrolling. Table/row/header semantics are retained for assistive technology, and card values carry their column labels. Planning cost cards stack on phones so recorded amounts have room to wrap.
+
 The detailed UTF-8 CSV includes all collected fields and connection details as JSON. Unreported schools have blank equipment values. The Export grade summary button is removed; only Export school data appears in the interface. Existing summary-format URLs remain supported for compatibility. User-entered formula-like strings are escaped in CSV output.
 
 Reference workbook rows and screenshot sample values are not imported as school submissions. School staff must verify and enter their own current data.

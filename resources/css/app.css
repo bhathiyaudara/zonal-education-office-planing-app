@@ -10,6 +10,84 @@
 /* Base Styles */
 [x-cloak] { display: none !important; }
 
+/* Infrastructure records keep every field visible without sideways scrolling. */
+.digital-table-wrap {
+    width: 100%;
+    min-width: 0;
+}
+.digital-responsive-table {
+    width: 100%;
+    table-layout: fixed;
+}
+.digital-responsive-table th,
+.digital-responsive-table td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.digital-responsive-table a {
+    max-width: 100%;
+    white-space: normal;
+}
+.digital-school-table thead th:first-child { width: 20%; }
+
+@media (max-width: 1599px) {
+    .digital-responsive-table { display: block; }
+    .digital-responsive-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    .digital-responsive-table tbody {
+        display: grid;
+        gap: 1rem;
+        padding: 1rem;
+    }
+    .digital-responsive-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .5rem 1rem;
+        padding: 1rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 1rem;
+        background: white;
+    }
+    .digital-responsive-table tbody th {
+        grid-column: 1 / -1;
+        order: -1;
+        padding: 0 0 .5rem;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .digital-responsive-table tbody td {
+        padding: .375rem 0;
+    }
+    .digital-responsive-table tbody td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: .25rem;
+        color: #64748b;
+        font-size: .6875rem;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+    .digital-responsive-table td[colspan] { grid-column: 1 / -1; }
+}
+
+@media (min-width: 1100px) and (max-width: 1599px) {
+    .digital-school-table tbody tr {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .digital-inventory-table tbody,
+    .digital-idea-table tbody {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 * {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
