@@ -1,0 +1,61 @@
+# School digital infrastructure
+
+Zonal administrators use **Manage Schools → Digital Infrastructure** at `/dashboard/zonal/digital-infrastructure`. They can collect or update any school's report. School administrators use **School Management → Digital Infrastructure** at `/dashboard/school/digital-infrastructure` and can update only their assigned school.
+
+## Collection
+
+Each school has one current report, with an assessment date, preparer's name, optional secondary/Grade 6 student counts, and the last saved time. Every save records its before/after values and actor in the audit log. Concurrent edits are rejected rather than silently overwriting a newer report.
+
+The form captures:
+
+- Desktops, laptops, all-in-ones, tablets, smartboards (including Idea Hubs), and projectors: working, faulty, repair/replacement, and additional required counts.
+- Monitors, keyboards, mice, UPS units, printers/scanners, and headsets with the same condition/requirement breakdown.
+- Device sufficiency, computer lab availability/usability, whether a lab is required, room readiness, and estimated repair cost in LKR.
+- Working/faulty smart classrooms, Idea Hub availability, maintenance workshops during the survey year, and last maintenance date.
+- Internet status, up to ten connections with type/provider/allowance/monthly fee/speed, and wired LAN/Wi-Fi availability and working status.
+- Priority needs and remarks.
+
+Zero means a verified absence. Equipment counts start at zero and must be reviewed before submission. Student counts may remain blank when unknown. A school without a saved report is **Not yet reported**; it is never included in zero-device, missing-smartboard, lab-need, or connectivity-need counts.
+
+Repair/replacement counts are a subset of faulty stock. Additional required counts describe new equipment beyond the existing stock, and require an insufficient-device assessment. Each unit must be counted once: a monitor is not a desktop, and an Idea Hub board is included in the smartboard count.
+
+## Filters and exports
+
+The overview combines school/census search, division, school type, grade range, and optional inactive schools with these infrastructure filters:
+
+- No smartboards; no digital devices; insufficient devices; computer lab required.
+- No working smartboard, faulty smartboards, exactly one working board, or multiple working boards.
+- No working digital devices; no computer lab; no active internet; fibre connection; not yet reported.
+
+“No digital devices” includes both working and faulty stock across the six main device types. Supporting peripherals are excluded. “No working devices” is a separate filter. “No active internet” includes no connection and installed-but-inactive connections; intermittent and unassessed connections are distinct statuses.
+
+Cards and the grade-range summary use the selected school, division, type, grade, and active-school filters. The infrastructure filter applies to the school list and detailed CSV. The summary compares all infrastructure needs within the same school selection. Counts represent schools, not devices.
+
+The detailed UTF-8 CSV includes all collected fields and connection details as JSON. Unreported schools have blank equipment values. The grade summary CSV groups schools into 1–5, 1–9, 1–11, 1–13, 6–11, 6–13, and other/unknown. User-entered formula-like strings are escaped in CSV output.
+
+Reference workbook rows and screenshot sample values are not imported as school submissions. School staff must verify and enter their own current data.
+
+## Installation and deployment
+
+1. Back up the existing modified files and database before deployment.
+2. Upload `database/migrations/2026_12_02_000000_create_school_digital_infrastructure_table.php` and run only this additive migration:
+
+   ```sh
+   php artisan migrate --force --path=database/migrations/2026_12_02_000000_create_school_digital_infrastructure_table.php
+   ```
+
+3. Deploy the model, request, controller, two view components, two digital views, School relationship, dashboard layout, routes, and sidebar together. Create new parent directories where needed.
+4. Run `npm ci` and `npm run build`. Upload generated assets before `public/build/manifest.json`. Retain older asset files during the switch.
+5. If route/view caches are enabled, refresh them using the application's normal deployment process (`php artisan route:clear` and `php artisan view:clear` before rebuilding caches).
+6. Verify the zonal overview, one collection form, all four primary filters, and both CSV exports. Verify school users cannot access another school's report. Do not create synthetic submissions in production.
+
+Rollback restores the backed-up routes, sidebar, School model, layout, and manifest. Retain the new table to preserve any collected reports; do not drop a populated table as part of a code rollback.
+
+## Verification
+
+```sh
+php vendor/phpunit/phpunit/phpunit
+npm run build
+```
+
+`DigitalInfrastructureTest` covers report creation/update and audit, school ownership, guest/teacher restrictions, concurrency, validation and preserved inputs, all infrastructure filters, filtered CSVs, grade summaries, and blank-versus-zero reporting.

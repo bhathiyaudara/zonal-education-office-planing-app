@@ -59,6 +59,11 @@ class School extends Model
         return $this->hasOne(SchoolSanitation::class, 'schoolId');
     }
 
+    public function digitalInfrastructure()
+    {
+        return $this->hasOne(DigitalInfrastructure::class, 'schoolId');
+    }
+
     public function getBilingualDifficultyAttribute(): ?string
     {
         $d = trim($this->difficultyCategory ?? '');

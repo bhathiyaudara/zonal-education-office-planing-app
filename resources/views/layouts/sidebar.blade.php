@@ -24,7 +24,7 @@
 
                 {{-- Manage Schools (NavGroup) --}}
                 @php
-                    $schoolMenuActive = request()->routeIs('zonal.schools') || request()->routeIs('zonal.schools.*') || request()->routeIs('zonal.buildings') || request()->routeIs('zonal.buildings.*');
+                    $schoolMenuActive = request()->routeIs('zonal.schools') || request()->routeIs('zonal.schools.*') || request()->routeIs('zonal.buildings') || request()->routeIs('zonal.buildings.*') || request()->routeIs('zonal.digital.*');
                 @endphp
                 <div x-data="{ expanded: {{ $schoolMenuActive ? 'true' : 'false' }} }" class="space-y-1">
                     <button @click="expanded = !expanded"
@@ -64,6 +64,7 @@
                                       : 'text-slate-300 hover:bg-white/10 hover:text-white' }}">
                             Student & Subject Analytics
                         </a>
+                        <a href="{{ route('zonal.digital.index') }}" class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-200 {{ request()->routeIs('zonal.digital.*') ? 'bg-white/15 text-white font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white' }}">Digital Infrastructure</a>
                         <a href="{{ route('zonal.buildings') }}"
                            class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-200
                                   {{ request()->routeIs('zonal.buildings*')
@@ -158,6 +159,7 @@
                 @include('layouts.partials.nav-item', ['route' => 'school.teachers', 'label' => 'Teachers', 'icon' => 'users'])
                 @include('layouts.partials.nav-item', ['route' => 'school.students', 'label' => 'Manage Students', 'icon' => 'graduation-cap'])
                 @include('layouts.partials.nav-item', ['route' => 'school.buildings', 'label' => 'Buildings & Facilities', 'icon' => 'building'])
+                @include('layouts.partials.nav-item', ['route' => 'school.digital', 'label' => 'Digital Infrastructure', 'icon' => 'layout-dashboard'])
             </div>
         @endif
 

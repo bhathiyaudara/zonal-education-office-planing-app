@@ -84,6 +84,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/audit', [Zonal\AuditController::class, 'index'])->name('zonal.audit');
 
         // Buildings & Physical Data
+        Route::get('/digital-infrastructure', [\App\Http\Controllers\DigitalInfrastructureController::class, 'index'])->name('zonal.digital.index');
+        Route::get('/digital-infrastructure/export', [\App\Http\Controllers\DigitalInfrastructureController::class, 'export'])->name('zonal.digital.export');
+        Route::get('/digital-infrastructure/{schoolId}', [\App\Http\Controllers\DigitalInfrastructureController::class, 'edit'])->name('zonal.digital.edit');
+        Route::put('/digital-infrastructure/{schoolId}', [\App\Http\Controllers\DigitalInfrastructureController::class, 'update'])->name('zonal.digital.update');
+
         Route::get('/buildings', [Zonal\BuildingController::class, 'index'])->name('zonal.buildings');
         Route::post('/buildings', [Zonal\BuildingController::class, 'store'])->name('zonal.buildings.store');
         Route::match(['get', 'post'], '/buildings/export', [Zonal\BuildingController::class, 'export'])->name('zonal.buildings.export');
@@ -123,6 +128,9 @@ Route::middleware('auth')->group(function () {
         Route::put('/students/update', [\App\Http\Controllers\School\StudentController::class, 'updateCounts'])->name('school.students.update');
 
         // Buildings & Facilities
+        Route::get('/digital-infrastructure', [\App\Http\Controllers\DigitalInfrastructureController::class, 'edit'])->name('school.digital');
+        Route::put('/digital-infrastructure', [\App\Http\Controllers\DigitalInfrastructureController::class, 'update'])->name('school.digital.update');
+
         Route::get('/buildings', [\App\Http\Controllers\School\BuildingController::class, 'index'])->name('school.buildings');
         Route::match(['get', 'post'], '/buildings/export', [\App\Http\Controllers\School\BuildingController::class, 'export'])->name('school.buildings.export');
         Route::post('/buildings', [\App\Http\Controllers\School\BuildingController::class, 'store'])->name('school.buildings.store');

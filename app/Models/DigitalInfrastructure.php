@@ -1,0 +1,141 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class DigitalInfrastructure extends Model
+{
+    protected $table = 'school_digital_infrastructure';
+
+    protected $guarded = ['id'];
+
+    protected $casts = [
+        'inventory' => 'array',
+        'connections' => 'array',
+        'surveyDate' => 'date',
+        'lastMaintenanceDate' => 'date',
+        'labNeeded' => 'boolean',
+        'repairCost' => 'decimal:2',
+        'version' => 'integer',
+    ];
+
+    // These six types count as digital devices. Peripherals are tracked separately.
+    public const DEVICES = [
+        'desktops' => 'Desktop computers / system units',
+        'laptops' => 'Laptops',
+        'allInOnes' => 'All-in-one computers',
+        'tablets' => 'Tablets',
+        'smartboards' => 'Smartboards (including Idea Hubs)',
+        'projectors' => 'Multimedia projectors',
+    ];
+
+    public const PERIPHERALS = [
+        'monitors' => 'Monitors', 'keyboards' => 'Keyboards', 'mice' => 'Mice',
+        'ups' => 'UPS units', 'printers' => 'Printers / scanners', 'headsets' => 'Headsets',
+    ];
+
+    public const CONDITIONS = [
+        'working' => 'Working', 'faulty' => 'Not working',
+        'repair' => 'To repair / replace', 'needed' => 'Additional needed',
+    ];
+
+    public const INTERNET = [
+        'active' => 'Active / reliable', 'intermittent' => 'Intermittent / unreliable',
+        'inactive' => 'Installed but inactive', 'none' => 'No internet connection',
+        'unknown' => 'Not assessed',
+    ];
+
+    public const NETWORK = [
+        'working' => 'Available and working', 'faulty' => 'Available but not working',
+        'none' => 'Not available', 'unknown' => 'Not assessed',
+    ];
+
+    public const LAB = [
+        'working' => 'Available and usable', 'faulty' => 'Available but unusable',
+        'none' => 'No computer lab',
+    ];
+
+    public const SPACE = [
+        'available' => 'Room ready to convert', 'repairable' => 'Room available after repairs',
+        'unavailable' => 'No suitable room', 'unknown' => 'Not assessed',
+    ];
+
+    public const FILTERS = [
+        'all' => 'All schools', 'unreported' => 'Not yet reported',
+        'no_smartboards' => 'Without any smartboards',
+        'no_devices' => 'Without any digital devices',
+        'insufficient' => 'Insufficient devices', 'needs_lab' => 'Requiring a computer lab',
+        'no_working_smartboards' => 'Without a working smartboard',
+        'faulty_smartboards' => 'With faulty smartboards',
+        'one_smartboard' => 'Exactly one working smartboard',
+        'multiple_smartboards' => 'Multiple working smartboards',
+        'no_working_devices' => 'Without working digital devices',
+        'no_lab' => 'Without a computer lab',
+        'no_internet' => 'Without active internet', 'fibre' => 'With a fibre connection',
+    ];
+
+    public static function inventoryTypes(): array
+    {
+        return self::DEVICES + self::PERIPHERALS;
+    }
+
+    public static function emptyInventory(): array
+    {
+        return array_fill_keys(array_keys(self::inventoryTypes()), array_fill_keys(array_keys(self::CONDITIONS), 0));
+    }
+
+    public function school()
+    {
+        return $this->belongsTo(School::class, 'schoolId');
+    }
+
+    public function deviceCount(?string $condition = null): int
+    {
+        return collect(array_keys(self::DEVICES))->sum(fn ($type) => $condition
+            ? $this->countFor($type, $condition)
+            : $this->countFor($type, 'working') + $this->countFor($type, 'faulty'));
+    }
+
+    public function countFor(string $type, string $condition): int
+    {
+        return (int) data_get($this->inventory, "$type.$condition", 0);
+    }
+
+    public function hasFibre(): bool
+    {
+        return collect($this->connections ?? [])->contains(fn ($connection) => ($connection['type'] ?? '') === 'fibre');
+    }
+
+    public static function matchesFilter(?self $report, string $filter): bool
+    {
+        if ($filter === 'all') {
+            return true;
+        }
+        if ($filter === 'unreported') {
+            return $report === null;
+        }
+        if (!$report) {
+            return false;
+        }
+
+        $working = $report->countFor('smartboards', 'working');
+        $faulty = $report->countFor('smartboards', 'faulty');
+
+        return match ($filter) {
+            'no_smartboards' => $working + $faulty === 0,
+            'no_devices' => $report->deviceCount() === 0,
+            'insufficient' => $report->deviceSufficiency === 'insufficient',
+            'needs_lab' => $report->labNeeded,
+            'no_working_smartboards' => $working === 0,
+            'faulty_smartboards' => $faulty > 0,
+            'one_smartboard' => $working === 1,
+            'multiple_smartboards' => $working > 1,
+            'no_working_devices' => $report->deviceCount('working') === 0,
+            'no_lab' => $report->labStatus === 'none',
+            'no_internet' => in_array($report->internetStatus, ['none', 'inactive'], true),
+            'fibre' => $report->hasFibre(),
+            default => false,
+        };
+    }
+}

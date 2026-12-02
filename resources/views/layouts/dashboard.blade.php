@@ -43,7 +43,7 @@
         <div x-show="open" @click="close" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 md:hidden animate-fade-in" style="display:none;"></div>
 
         {{-- Main Content --}}
-        <main class="flex-1 md:ml-72 pt-16 md:pt-0 flex flex-col min-h-screen">
+        <main class="flex-1 min-w-0 md:ml-72 pt-16 md:pt-0 flex flex-col min-h-screen">
             <div class="p-4 md:p-6 lg:p-8 flex-1 w-full">
                 @yield('content')
             </div>
