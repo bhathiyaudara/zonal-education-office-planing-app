@@ -59,11 +59,23 @@ class DigitalInfrastructure extends Model
         return $room === 'delivery' ? self::IDEA_HUB_ITEMS : array_intersect_key(self::IDEA_HUB_ITEMS, array_flip(['boards', 'cameras', 'accessPoints']));
     }
 
-    public function ideaHubBoardCount(): ?int
+    public function ideaHubItemCount(string $room, string $item, ?string $condition = null): ?int
     {
         if ($this->ideaHubStatus === 'no') return 0;
         if ($this->ideaHubEquipment === null || $this->ideaHubStatus !== 'yes') return null;
-        return (int) data_get($this->ideaHubEquipment, 'delivery.boards', 0) + (int) data_get($this->ideaHubEquipment, 'receiving.boards', 0);
+        $counts = data_get($this->ideaHubEquipment, "$room.$item");
+        // Earlier submissions recorded only total stock, with no condition breakdown.
+        if (!is_array($counts)) return $condition === null && $counts !== null ? (int) $counts : null;
+        return $condition === null
+            ? (int) ($counts['working'] ?? 0) + (int) ($counts['faulty'] ?? 0)
+            : (isset($counts[$condition]) ? (int) $counts[$condition] : null);
+    }
+
+    public function ideaHubBoardCount(): ?int
+    {
+        $delivery = $this->ideaHubItemCount('delivery', 'boards');
+        $receiving = $this->ideaHubItemCount('receiving', 'boards');
+        return $delivery === null || $receiving === null ? null : $delivery + $receiving;
     }
 
     public const CONDITIONS = [

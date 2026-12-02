@@ -336,28 +336,42 @@ class DigitalInfrastructureTest extends TestCase
             'delivery' => ['boards' => 1, 'cameras' => 2, 'accessPoints' => 1, 'switches' => 1, 'shareKeys' => 3],
             'receiving' => ['boards' => 2, 'cameras' => 2, 'accessPoints' => 2],
         ];
+        foreach ($data['ideaHubEquipment'] as $room => $items) {
+            foreach ($items as $item => $count) {
+                $data['ideaHubEquipment'][$room][$item] = ['working' => $count, 'faulty' => 0, 'repair' => 0, 'needed' => 0];
+            }
+        }
+        $data['ideaHubEquipment']['delivery']['cameras'] = ['working' => 1, 'faulty' => 1, 'repair' => 1, 'needed' => 2];
+        $data['ideaHubEquipment']['delivery']['boards'] = ['working' => 1, 'faulty' => 1, 'repair' => 1, 'needed' => 2];
         $data['inventory']['smartboardsWithOps']['working'] = 3;
+        $data['inventory']['smartboardsWithOps']['faulty'] = 1;
+        $data['inventory']['smartboardsWithOps']['repair'] = 1;
+        $data['inventory']['smartboardsWithOps']['needed'] = 2;
         $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
         $r = Digital::firstOrFail();
         $this->assertSame($data['ideaHubEquipment'], $r->ideaHubEquipment);
-        $this->assertSame(3, $r->ideaHubBoardCount());
-        $this->assertSame(3, $r->deviceCount());
+        $this->assertSame(4, $r->ideaHubBoardCount());
+        $this->assertSame(4, $r->deviceCount());
         $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertSee('Delivery classroom')->assertSee('Receiving classroom')
-            ->assertSee('name="ideaHubEquipment[delivery][shareKeys]"', false)->assertSee('name="ideaHubEquipment[receiving][boards]"', false);
-        $this->get(route('zonal.digital.index'))->assertOk()->assertSee('Delivery: 1')->assertSee('Receiving: 2');
+            ->assertSee('name="ideaHubEquipment[delivery][shareKeys][needed]"', false)->assertSee('name="ideaHubEquipment[receiving][boards][faulty]"', false);
+        $this->get(route('zonal.digital.index'))->assertOk()->assertSee('Delivery: 2')->assertSee('Receiving: 2');
         $csv = $this->get(route('zonal.digital.export', ['search' => 'School A']))->streamedContent();
         $rows = array_map('str_getcsv', explode("\n", trim(substr($csv, 3))));
         $row = array_combine($rows[0], $rows[1]);
-        $this->assertSame('3', $row['Total Idea Hub boards']);
+        $this->assertSame('4', $row['Total Idea Hub boards']);
         foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
             foreach (Digital::ideaHubItems($room) as $item => $label) {
-                $this->assertSame((string) $data['ideaHubEquipment'][$room][$item], $row["$roomLabel - $label"]);
+                $counts = $data['ideaHubEquipment'][$room][$item];
+                $this->assertSame((string) ($counts['working'] + $counts['faulty']), $row["$roomLabel - $label"]);
+                foreach (Digital::CONDITIONS as $condition => $title) {
+                    $this->assertSame((string) $counts[$condition], $row["$roomLabel - $label - $title"]);
+                }
             }
         }
         $data['version'] = 1;
-        $data['ideaHubEquipment']['delivery']['cameras'] = 4;
+        $data['ideaHubEquipment']['delivery']['cameras']['working'] = 4;
         $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
-        $this->assertSame(4, $r->fresh()->ideaHubEquipment['delivery']['cameras']);
+        $this->assertSame(4, $r->fresh()->ideaHubEquipment['delivery']['cameras']['working']);
         $data['version'] = 2;
         $data['ideaHubStatus'] = 'no';
         $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
@@ -379,18 +393,54 @@ class DigitalInfrastructureTest extends TestCase
             'delivery' => ['boards' => 0, 'cameras' => 0, 'accessPoints' => 0, 'switches' => 0, 'shareKeys' => 0],
             'receiving' => ['boards' => 0, 'cameras' => 0, 'accessPoints' => 0],
         ];
+        foreach ($data['ideaHubEquipment'] as $room => $items) {
+            foreach ($items as $item => $count) $data['ideaHubEquipment'][$room][$item] = array_fill_keys(array_keys(Digital::CONDITIONS), 0);
+        }
         $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment');
         $this->flushSession();
-        $data['ideaHubEquipment']['delivery']['boards'] = 2; // No smartboards in main inventory.
+        $data['ideaHubEquipment']['delivery']['boards']['working'] = 2; // No smartboards in main inventory.
         $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment');
         $this->flushSession();
         $data['inventory']['smartboardsWithoutOps']['working'] = 2;
-        $data['ideaHubEquipment']['receiving']['cameras'] = -1;
-        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment.receiving.cameras');
+        $data['ideaHubEquipment']['receiving']['cameras']['working'] = -1;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment.receiving.cameras.working');
         $this->flushSession();
-        $data['ideaHubEquipment']['receiving']['cameras'] = 1.5;
-        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment.receiving.cameras');
+        $data['ideaHubEquipment']['receiving']['cameras']['working'] = 1.5;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment.receiving.cameras.working');
+        $this->flushSession();
+        $data['ideaHubEquipment']['receiving']['cameras']['working'] = 1;
+        $data['ideaHubEquipment']['receiving']['cameras']['repair'] = 1;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment.receiving.cameras.repair');
+        $this->flushSession();
+        $data['ideaHubEquipment']['receiving']['cameras']['repair'] = 0;
+        $data['ideaHubEquipment']['receiving']['cameras']['needed'] = 2;
+        $data['deviceSufficiency'] = 'sufficient';
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('deviceSufficiency');
+        $this->flushSession();
+        $data['deviceSufficiency'] = 'insufficient';
+        $data['ideaHubEquipment']['delivery']['boards']['faulty'] = 1;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment');
         $this->assertNull($legacy->fresh()->ideaHubEquipment);
+    }
+
+    public function test_legacy_idea_hub_totals_remain_available_without_guessing_condition_counts(): void
+    {
+        $equipment = ['delivery' => ['boards' => 1, 'cameras' => 2, 'accessPoints' => 1, 'switches' => 1, 'shareKeys' => 1],
+            'receiving' => ['boards' => 2, 'cameras' => 2, 'accessPoints' => 2]];
+        $report = $this->report('a', ['ideaHubStatus' => 'yes', 'ideaHubEquipment' => $equipment]);
+        $this->assertSame(3, $report->ideaHubBoardCount());
+        $this->assertNull($report->ideaHubItemCount('delivery', 'boards', 'working'));
+        $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertSee('Previously recorded total: 1');
+        $this->get(route('zonal.digital.index'))->assertOk()->assertSee('Delivery: 1')->assertSee('Receiving: 2');
+        $csv = $this->get(route('zonal.digital.export', ['search' => 'School A']))->streamedContent();
+        $rows = array_map('str_getcsv', explode("\n", trim(substr($csv, 3))));
+        $row = array_combine($rows[0], $rows[1]);
+        $this->assertSame('3', $row['Total Idea Hub boards']);
+        $this->assertSame('1', $row['Delivery classroom - Idea Hub smartboards']);
+        foreach (Digital::CONDITIONS as $title) {
+            $this->assertSame('', $row["Delivery classroom - Idea Hub smartboards - $title"]);
+        }
+        $this->assertSame($equipment, $report->fresh()->ideaHubEquipment);
     }
 
     public function test_older_combined_counts_are_preserved_until_school_staff_classify_them(): void

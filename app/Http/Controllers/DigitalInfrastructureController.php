@@ -165,7 +165,10 @@ class DigitalInfrastructureController extends Controller
                 $headers = array_merge($headers, ['Maintenance workshops before this survey year', 'Teaching classrooms', 'Learning classrooms', 'Has computer lab', 'Smart classrooms available', 'Total smart classrooms', 'Smartboard available', 'Total smartboards', 'Internet facility', 'Internal network available', 'Internal network working', 'Wi-Fi available', 'Wi-Fi working']);
                 $headers[] = 'Total Idea Hub boards';
                 foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
-                    foreach (Digital::ideaHubItems($room) as $item => $label) $headers[] = "$roomLabel - $label";
+                    foreach (Digital::ideaHubItems($room) as $item => $label) {
+                        $headers[] = "$roomLabel - $label";
+                        foreach (Digital::CONDITIONS as $title) $headers[] = "$roomLabel - $label - $title";
+                    }
                 }
                 $this->csv($handle, $headers);
                 foreach ($rows as $school) {
@@ -189,7 +192,10 @@ class DigitalInfrastructureController extends Controller
                     $row[] = $r?->ideaHubBoardCount();
                     foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
                         foreach (Digital::ideaHubItems($room) as $item => $label) {
-                            $row[] = $r?->ideaHubStatus === 'no' ? 0 : data_get($r?->ideaHubEquipment, "$room.$item");
+                            $row[] = $r?->ideaHubItemCount($room, $item);
+                            foreach (Digital::CONDITIONS as $condition => $title) {
+                                $row[] = $r?->ideaHubItemCount($room, $item, $condition);
+                            }
                         }
                     }
                     $this->csv($handle, $row);
