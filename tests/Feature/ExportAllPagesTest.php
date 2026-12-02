@@ -20,6 +20,98 @@ class ExportAllPagesTest extends TestCase
     private User $zonalAdmin;
     private User $schoolAdmin;
 
+    private function teacherManagementTables(): void
+    {
+        Schema::create('user', function (Blueprint $table) {
+            $table->string('id')->primary();
+            foreach (['name', 'email', 'password', 'role', 'schoolId'] as $field) $table->string($field)->nullable();
+            $table->boolean('isActive')->default(true);
+            $table->timestamp('createdAt')->nullable();
+            $table->timestamp('updatedAt')->nullable();
+        });
+        Schema::create('auditlog', function (Blueprint $table) {
+            $table->string('id')->primary();
+            foreach (['userId', 'userEmail', 'action', 'resourceType', 'resourceId'] as $field) $table->string($field);
+            $table->text('details');
+            $table->timestamp('createdAt')->nullable();
+        });
+        Schema::create('teacher_submissions', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->timestamp('created_at');
+            foreach (['census_no', 'school_name', 'nic', 'full_name', 'mobile'] as $field) $table->string($field)->nullable();
+            $table->text('data');
+        });
+    }
+
+    public function test_school_teacher_management_supports_full_profile_create_update_and_remove(): void
+    {
+        $this->teacherManagementTables();
+        $this->actingAs($this->schoolAdmin);
+        $data = ['nic' => 'testteacher1', 'full_name' => 'Example Teacher', 'date_of_birth' => '1980-04-12',
+            'email' => 'teacher@example.test', 'mobile' => '0700000000', 'position' => '7 - Teacher',
+            'schoolId' => $this->school2->id, 'census_no' => $this->school2->censusNo,
+            'appt_code' => '231 - English', 't1_code' => '232 - Maths', 'class' => 'Class 2-I',
+            'profall' => ['A', 'B'], 'otherschool_days' => ['Monday'], 'personal_file_no' => 'PF-1'];
+        $this->post(route('school.teachers.store'), $data)->assertRedirect(route('school.teachers'))->assertSessionHasNoErrors();
+        $teacher = Teacher::firstOrFail();
+        $this->assertSame($this->school1->id, $teacher->schoolId);
+        $this->assertSame($this->school1->censusNo, $teacher->form_data['census_no']);
+        $this->get(route('school.teachers.show', $teacher->id))->assertOk()->assertSee('Example Teacher')
+            ->assertSee(route('school.teachers.edit', $teacher->id), false)->assertSee('Download PDF');
+        $this->get(route('school.teachers.edit', $teacher->id))->assertOk()
+            ->assertSee(route('school.teachers.update', $teacher->id), false)->assertSee('value="PF-1"', false);
+        $data['full_name'] = 'Updated Teacher';
+        $data['t1_periods'] = 12;
+        $this->put(route('school.teachers.update', $teacher->id), $data)->assertRedirect(route('school.teachers'))->assertSessionHasNoErrors();
+        $updated = $teacher->fresh();
+        $this->assertSame('Updated Teacher', $updated->fullName);
+        $this->assertSame($this->school1->id, $updated->schoolId);
+        $this->assertSame('232 - Maths', $updated->t1_code);
+        $this->assertEquals(12, $updated->t1_periods);
+        $this->assertSame('A|B', $updated->profall);
+        $this->assertDatabaseHas('user', ['id' => $teacher->userId, 'name' => 'Updated Teacher', 'schoolId' => $this->school1->id]);
+        $this->assertDatabaseHas('auditlog', ['action' => 'UPDATE_TEACHER', 'resourceId' => $teacher->id]);
+        $this->delete(route('school.teachers.destroy', $teacher->id))->assertRedirect(route('school.teachers'));
+        $this->assertDatabaseMissing('teacher', ['id' => $teacher->id]);
+        $this->assertDatabaseMissing('user', ['id' => $teacher->userId]);
+        $this->assertDatabaseHas('auditlog', ['action' => 'DELETE_TEACHER', 'resourceId' => $teacher->id]);
+    }
+
+    public function test_school_teacher_actions_and_exports_reject_other_school_records(): void
+    {
+        $this->teacherManagementTables();
+        $teacher = Teacher::create(['id' => 'outside', 'schoolId' => $this->school2->id, 'fullName' => 'Private Outside Teacher', 'nic' => 'outside']);
+        $this->actingAs($this->schoolAdmin);
+        foreach (['show', 'edit'] as $action) $this->get(route('school.teachers.'.$action, $teacher->id))->assertNotFound();
+        $this->put(route('school.teachers.update', $teacher->id), ['full_name' => 'Forged'])->assertNotFound();
+        $this->delete(route('school.teachers.destroy', $teacher->id))->assertNotFound();
+        $this->get(route('school.teachers'))->assertOk()->assertDontSee('Private Outside Teacher');
+        $csv = $this->post(route('school.teachers.export'), ['ids' => 'outside'])->assertOk()->streamedContent();
+        $this->assertStringNotContainsString('Private Outside Teacher', $csv);
+        $this->assertDatabaseHas('teacher', ['id' => 'outside', 'fullName' => 'Private Outside Teacher']);
+        $this->actingAs(new User(['id' => 'unassigned', 'role' => User::ROLE_SCHOOL_ADMIN]));
+        $this->get(route('school.teachers'))->assertForbidden();
+        $this->get(route('school.teachers.edit', $teacher->id))->assertForbidden();
+        $this->actingAs(new User(['id' => 'teacher', 'role' => User::ROLE_TEACHER]));
+        $this->get(route('school.teachers.show', $teacher->id))->assertRedirect(route('dashboard'));
+    }
+
+    public function test_school_teacher_actions_protect_own_login_and_privileged_linked_accounts(): void
+    {
+        $this->teacherManagementTables();
+        $this->actingAs($this->schoolAdmin);
+        Teacher::create(['id' => 'own-profile', 'userId' => $this->schoolAdmin->id, 'schoolId' => $this->school1->id, 'fullName' => 'Own Profile']);
+        $this->delete(route('school.teachers.destroy', 'own-profile'))->assertUnprocessable();
+        $admin = User::create(['id' => 'privileged', 'name' => 'Zonal Admin', 'email' => 'zonal@example.test', 'role' => User::ROLE_ZONAL_ADMIN, 'schoolId' => $this->school1->id]);
+        Teacher::create(['id' => 'privileged-profile', 'userId' => $admin->id, 'schoolId' => $this->school1->id, 'fullName' => 'Protected Profile']);
+        $this->put(route('school.teachers.update', 'privileged-profile'), ['nic' => 'protected', 'full_name' => 'Changed'])->assertForbidden();
+        $this->delete(route('school.teachers.destroy', 'privileged-profile'))->assertForbidden();
+        $this->assertDatabaseHas('user', ['id' => 'privileged', 'role' => User::ROLE_ZONAL_ADMIN]);
+        $this->assertDatabaseHas('teacher', ['id' => 'privileged-profile', 'fullName' => 'Protected Profile']);
+        $this->assertDatabaseHas('teacher', ['id' => 'own-profile']);
+        $this->assertDatabaseCount('auditlog', 0);
+    }
+
     public function test_school_add_teacher_form_renders_with_empty_identity_fields_and_assigned_school(): void
     {
         $this->school1->update(['censusNo' => \App\Services\TeacherOptions::schools()[0]['censusNo']]);
@@ -278,7 +370,7 @@ class ExportAllPagesTest extends TestCase
         ]);
     }
 
-    public function test_school_teacher_directory_layout_and_filtered_pagination(): void
+    public function test_school_teacher_directory_layout_and_filters_cover_all_school_teachers(): void
     {
         for ($i = 1; $i <= 21; $i++) {
             Teacher::create([
@@ -297,10 +389,12 @@ class ExportAllPagesTest extends TestCase
         $this->assertSame(1, $xpath->query($header)->length);
         $this->assertSame(0, $xpath->query($header.'//table | '.$header.'//form | '.$header.'//nav')->length, 'Directory controls and table must sit outside the gradient header.');
         $this->assertSame(1, $xpath->query('//main//table')->length);
-        $this->assertSame(1, $xpath->query('//main//form[@role="search"]//input[@name="search"]')->length);
-        $next = $response->viewData('teachers')->nextPageUrl();
-        $this->assertStringContainsString('search=Teacher', $next);
-        $this->get($next)->assertOk()->assertViewHas('teachers', fn ($teachers) => $teachers->count() === 1 && $teachers->first()->fullName === 'Teacher 21');
+        $this->assertSame(1, $xpath->query('//main//input[@id="teacherSearchInput" and @name="search"]')->length);
+        $this->assertCount(21, $response->viewData('teachers'));
+        foreach (['filterPosition', 'filterService', 'filterGrade', 'filterRetirement', 'filterAppointmentSubject', 'filterFirstMostTeachingSubject', 'filterCurrentSchoolService', 'filterGender', 'filterMedium', 'filterAttachment'] as $filter) {
+            $response->assertSee('id="'.$filter.'"', false);
+        }
+        $response->assertSee(route('school.teachers.show', 'directory-21'), false)->assertSee(route('school.teachers.edit', 'directory-21'), false);
     }
 
     public function test_zonal_teachers_export_contains_all_columns_and_respects_filter(): void

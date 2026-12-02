@@ -118,6 +118,10 @@ Route::middleware('auth')->group(function () {
         Route::match(['get', 'post'], '/teachers/export', [\App\Http\Controllers\School\TeacherController::class, 'export'])->name('school.teachers.export');
         Route::get('/teachers/new', [\App\Http\Controllers\School\TeacherController::class, 'create'])->name('school.teachers.create');
         Route::post('/teachers', [\App\Http\Controllers\School\TeacherController::class, 'store'])->name('school.teachers.store');
+        Route::get('/teachers/{id}/edit', [\App\Http\Controllers\School\TeacherController::class, 'edit'])->name('school.teachers.edit');
+        Route::put('/teachers/{id}', [\App\Http\Controllers\School\TeacherController::class, 'update'])->name('school.teachers.update');
+        Route::get('/teachers/{id}', [\App\Http\Controllers\School\TeacherController::class, 'show'])->name('school.teachers.show');
+        Route::delete('/teachers/{id}', [\App\Http\Controllers\School\TeacherController::class, 'destroy'])->name('school.teachers.destroy');
         
         // Profile
         Route::get('/edit', [\App\Http\Controllers\School\SchoolProfileController::class, 'edit'])->name('school.profile.edit');

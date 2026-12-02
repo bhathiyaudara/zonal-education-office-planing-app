@@ -59,7 +59,7 @@
             {{-- 01-02. School --}}
             <div class="sm:col-span-2">
                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">01–02. School (Census No. & Name) <span class="text-rose-500">*</span></label>
-                <select name="census_no" id="census_no_select" required class="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-800 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10">
+                <select name="census_no" id="census_no_select" required @disabled(auth()->user()?->role === \App\Models\User::ROLE_SCHOOL_ADMIN) class="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-800 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10">
                     <option value="">— Select School —</option>
                     @foreach($options['schools'] ?? [] as $s)
                         <option value="{{ $s['censusNo'] }}" {{ $v('census_no') == $s['censusNo'] ? 'selected' : '' }}>

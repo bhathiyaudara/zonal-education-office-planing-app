@@ -1,4 +1,7 @@
 @extends('layouts.dashboard')
+@php
+    $teacherRoutePrefix = auth()->user()->role === \App\Models\User::ROLE_SCHOOL_ADMIN ? 'school' : 'zonal';
+@endphp
 @section('title', 'Manage Teachers')
 
 @section('content')
@@ -27,7 +30,7 @@
         color: #ffffff !important;
     }
 </style>
-<div class="space-y-6 animate-fade-in" x-data="confirmDelete">
+<div class="space-y-6 min-w-0 animate-fade-in" x-data="confirmDelete">
 
     {{-- Gradient Header --}}
     <div class="zems-header">
@@ -36,17 +39,17 @@
                 <svg class="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
             </div>
             <div>
-                <h1 class="zems-header-title">Teachers Management</h1>
-                <p class="zems-header-subtitle">Manage teacher profiles and institutional service records</p>
+                <h1 class="zems-header-title">{{ $schoolScope ? "Teachers - ".$schoolScope->name : "Teachers Management" }}</h1>
+                <p class="zems-header-subtitle">Manage teacher profiles and institutional service records{{ $schoolScope ? " for your school" : "" }}</p>
             </div>
         </div>
 
-        <div class="flex items-center gap-3 shrink-0">
+        <div class="flex flex-wrap items-center gap-3 shrink-0">
             <button onclick="exportAllPagesTeachers()" class="zems-btn-header" title="Export complete database records for all filtered teachers">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                 <span>Export All Pages</span>
             </button>
-            <a href="{{ route('zonal.teachers.create') }}" class="zems-btn-primary !bg-white !text-blue-700 hover:!bg-blue-50">
+            <a href="{{ route($teacherRoutePrefix.'.teachers.create') }}" class="zems-btn-primary !bg-white !text-blue-700 hover:!bg-blue-50">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                 Add Teacher
             </a>
@@ -147,12 +150,14 @@
             <button type="button" onclick="setQuickFilter('retiring')" id="chip-retiring" class="quick-chip px-3 py-1.5 rounded-xl font-bold transition border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 shrink-0">
                 ⏳ Retiring &le; 5 Yrs ({{ $retiringCount }})
             </button>
+            @if(!$schoolScope)
             <button type="button" onclick="setQuickFilter('wilgamuwa')" id="chip-wilgamuwa" class="quick-chip px-3 py-1.5 rounded-xl font-bold transition border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 shrink-0">
                 Wilgamuwa Div ({{ $wilgamuwaCount }})
             </button>
             <button type="button" onclick="setQuickFilter('laggala')" id="chip-laggala" class="quick-chip px-3 py-1.5 rounded-xl font-bold transition border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 shrink-0">
                 Laggala Div ({{ $laggalaCount }})
             </button>
+            @endif
             <button type="button" onclick="setQuickFilter('female')" id="chip-female" class="quick-chip px-3 py-1.5 rounded-xl font-bold transition border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 shrink-0">
                 Female ({{ $femaleCount }})
             </button>
@@ -171,7 +176,7 @@
         <div class="flex gap-4 items-center flex-col sm:flex-row">
             <div class="relative flex-1 w-full">
                 <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                <input type="text" id="teacherSearchInput" placeholder="Search by Name, NIC, Mobile, File No, or School..."
+                <input type="text" id="teacherSearchInput" name="search" value="{{ request('search') }}" aria-label="Search teachers" placeholder="Search by Name, NIC, Mobile, File No, or School..."
                        class="zems-input pl-12 h-[46px] w-full">
             </div>
             <div class="flex items-center gap-2 w-full sm:w-auto">
@@ -204,7 +209,7 @@
                         </div>
                         <div>
                             <span class="text-xs font-black uppercase tracking-wider text-slate-800">Advanced Filter Studio</span>
-                            <span class="ml-2 text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full">12 Dimensions</span>
+                            <span class="ml-2 text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full">{{ $schoolScope ? 10 : 12 }} Dimensions</span>
                         </div>
                     </div>
                     <div class="flex items-center gap-2">
@@ -222,26 +227,26 @@
                 {{-- Filter Options Grid --}}
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {{-- 1. Educational Division --}}
-                <div>
+                <div @if($schoolScope) hidden @endif>
                     <label class="zems-input-label">Educational Division</label>
                     <select id="filterDivision" class="zems-input">
                         <option value="">All Divisions (Wilgamuwa & Laggala)</option>
-                        <option value="Wilgamuwa">Wilgamuwa Division (28 Schools)</option>
-                        <option value="Laggala">Laggala / Pallegama Division (17 Schools)</option>
+                        <option value="Wilgamuwa">Wilgamuwa Division</option>
+                        <option value="Laggala">Laggala / Pallegama Division</option>
                     </select>
                 </div>
 
                 {{-- 2. Assigned School --}}
-                <div>
+                <div @if($schoolScope) hidden @endif>
                     <label class="zems-input-label">Assigned School / Institution</label>
                     <select id="filterSchool" class="zems-input">
-                        <option value="">All Schools (45)</option>
-                        <optgroup label="Wilgamuwa Division (28 Schools)">
+                        <option value="">All Schools ({{ $schools->count() }})</option>
+                        <optgroup label="Wilgamuwa Division">
                             @foreach($schools->where('eduDivision', 'Wilgamuwa') as $school)
                             <option value="{{ $school->id }}" data-division="wilgamuwa">{{ $school->name }}</option>
                             @endforeach
                         </optgroup>
-                        <optgroup label="Laggala / Pallegama Division (17 Schools)">
+                        <optgroup label="Laggala / Pallegama Division">
                             @foreach($schools->where('eduDivision', 'Laggala') as $school)
                             <option value="{{ $school->id }}" data-division="laggala">{{ $school->name }}</option>
                             @endforeach
@@ -382,7 +387,7 @@
             <div class="pt-3 border-t border-slate-200/70 flex items-center justify-between flex-wrap gap-2">
                 <span class="text-xs text-slate-500 font-semibold flex items-center gap-1.5">
                     <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    12 interactive filters ready &bull; instant results
+                    Instant filters across all teachers shown
                 </span>
                 <button type="button" onclick="resetFilters()" class="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1.5 bg-white hover:bg-rose-50 border border-slate-200 px-3.5 py-1.5 rounded-xl transition shadow-sm">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
@@ -555,13 +560,13 @@
                         {{-- Actions --}}
                         <td class="zems-table-td text-right">
                             <div class="flex items-center justify-end gap-1.5">
-                                <a href="{{ route('zonal.teachers.show', $teacher->id) }}" class="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors" title="View Full Profile">
+                                <a href="{{ route($teacherRoutePrefix.'.teachers.show', $teacher->id) }}" class="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors" title="View Full Profile">
                                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                 </a>
-                                <a href="{{ route('zonal.teachers.edit', $teacher->id) }}" class="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors" title="Edit Teacher">
+                                <a href="{{ route($teacherRoutePrefix.'.teachers.edit', $teacher->id) }}" class="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors" title="Edit Teacher">
                                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                 </a>
-                                <button @click="open('{{ route('zonal.teachers.destroy', $teacher->id) }}', '{{ addslashes($teacher->fullName ?: $teacher->nameWithInitials) }}')"
+                                <button @click="open('{{ route($teacherRoutePrefix.'.teachers.destroy', $teacher->id) }}', '{{ addslashes($teacher->fullName ?: $teacher->nameWithInitials) }}')"
                                         class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
                                         title="Delete Record">
                                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
@@ -1045,7 +1050,7 @@ function exportAllPagesTeachers() {
     const s = window.teacherFilterState;
     const form = document.createElement('form');
     form.method = 'POST';
-    form.action = '{{ route("zonal.teachers.export") }}';
+    form.action = '{{ route($teacherRoutePrefix.'.teachers.export') }}';
     form.style.display = 'none';
 
     // CSRF Token
@@ -1059,8 +1064,10 @@ function exportAllPagesTeachers() {
     const visibleRows = Array.from(document.querySelectorAll('.teacher-row')).filter(r => r.style.display !== 'none');
     const totalRowsCount = s && s.rows ? s.rows.length : document.querySelectorAll('.teacher-row').length;
 
-    // If a subset is filtered, send specific IDs; if all visible, export all
-    if (visibleRows.length < totalRowsCount) {
+    if (visibleRows.length === 0) return;
+
+    // Export the displayed selection across all filter results.
+    if (visibleRows.length <= totalRowsCount) {
         const ids = visibleRows.map(r => r.getAttribute('data-id')).filter(Boolean);
         const idsInput = document.createElement('input');
         idsInput.type = 'hidden';

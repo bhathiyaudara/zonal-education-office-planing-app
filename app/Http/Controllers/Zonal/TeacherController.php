@@ -18,11 +18,16 @@ class TeacherController extends Controller
 {
     public function index(Request $request)
     {
+        $schoolScope = null;
+        if (auth()->user()->role === User::ROLE_SCHOOL_ADMIN) {
+            abort_unless(auth()->user()->schoolId, 403, 'No school assigned.');
+            $schoolScope = School::findOrFail(auth()->user()->schoolId);
+        }
         $teachers = Teacher::with(['school'])
-            ->orderBy('fullName')
-            ->get();
+            ->when($schoolScope, fn ($query) => $query->where('schoolId', $schoolScope->id))
+            ->orderBy('fullName')->get();
 
-        $schools = School::where('isActive', true)->orderBy('name')->get(['id', 'name', 'censusNo', 'eduDivision']);
+        $schools = School::where('isActive', true)->when($schoolScope, fn ($query) => $query->whereKey($schoolScope->id))->orderBy('name')->get(['id', 'name', 'censusNo', 'eduDivision']);
 
         // Compute stats
         $totalTeachers = $teachers->count();
@@ -120,7 +125,7 @@ class TeacherController extends Controller
         sort($allSubjectsList, SORT_NATURAL | SORT_FLAG_CASE);
 
         return view('dashboard.zonal.teachers.index', compact(
-            'teachers', 'schools', 'totalTeachers', 'maleCount', 'femaleCount',
+            'teachers', 'schools', 'schoolScope', 'totalTeachers', 'maleCount', 'femaleCount',
             'retiringCount', 'slpsGrade3', 'slpsGrade2', 'slpsGrade1', 'actingPrincipals', 'totalPrincipals',
             'wilgamuwaCount', 'laggalaCount', 'primaryCount', 'allSubjectsList', 'eightYearsAtSchoolCount'
         ));
@@ -317,7 +322,16 @@ class TeacherController extends Controller
 
     public function update(Request $request, string $id)
     {
-        $teacher = Teacher::findOrFail($id);
+        $schoolScope = $request->user()->role === User::ROLE_SCHOOL_ADMIN;
+        $teacher = Teacher::when($schoolScope, fn ($query) => $query->where('schoolId', $request->user()->schoolId))->findOrFail($id);
+        if ($schoolScope) {
+            $school = School::findOrFail($request->user()->schoolId);
+            $request->merge(['schoolId' => $school->id, 'census_no' => $school->censusNo]);
+            if ($teacher->user) {
+                abort_unless($teacher->user->schoolId === $school->id && in_array($teacher->user->role, [User::ROLE_TEACHER, User::ROLE_SCHOOL_ADMIN], true), 403);
+            }
+            $request->validate(['email' => ['nullable', 'email', 'max:255', \Illuminate\Validation\Rule::unique('user', 'email')->ignore($teacher->userId)]]);
+        }
 
         $request->validate([
             'nic' => 'required|string|max:20|unique:teacher,nic,' . $id,
@@ -463,7 +477,7 @@ class TeacherController extends Controller
             'details' => ['name' => $teacher->nameWithInitials],
         ]);
 
-        return redirect()->route('zonal.teachers')->with('success', "Teacher '{$teacher->nameWithInitials}' updated successfully.");
+        return redirect()->route($schoolScope ? 'school.teachers' : 'zonal.teachers')->with('success', "Teacher '{$teacher->nameWithInitials}' updated successfully.");
     }
 
     public function destroy(string $id)

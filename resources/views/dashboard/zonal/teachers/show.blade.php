@@ -1,4 +1,7 @@
 @extends('layouts.dashboard')
+@php
+    $teacherRoutePrefix = auth()->user()->role === \App\Models\User::ROLE_SCHOOL_ADMIN ? 'school' : 'zonal';
+@endphp
 @section('title', $teacher->fullName ?: $teacher->nameWithInitials)
 
 @php
@@ -22,7 +25,7 @@
 @section('content')
 <div class="space-y-6 animate-fade-in max-w-5xl mx-auto">
     <div class="flex items-center justify-between flex-wrap gap-4">
-        <a href="{{ route('zonal.teachers') }}" class="inline-flex items-center gap-2 text-sm text-slate-500 font-semibold hover:text-blue-600 transition-colors">
+        <a href="{{ route($teacherRoutePrefix.'.teachers') }}" class="inline-flex items-center gap-2 text-sm text-slate-500 font-semibold hover:text-blue-600 transition-colors">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
             Back to Teachers
         </a>
@@ -35,7 +38,7 @@
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                 Download PDF
             </button>
-            <a href="{{ route('zonal.teachers.edit', $teacher->id) }}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-md shadow-amber-500/20">
+            <a href="{{ route($teacherRoutePrefix.'.teachers.edit', $teacher->id) }}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-md shadow-amber-500/20">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                 Edit Profile
             </a>

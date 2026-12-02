@@ -19,25 +19,66 @@ class TeacherController extends Controller
 {
     public function index(Request $request)
     {
-        $school = School::find(auth()->user()->schoolId);
-        if (!$school) abort(404, 'No school assigned.');
+        return app(\App\Http\Controllers\Zonal\TeacherController::class)->index($request);
+    }
 
-        $query = Teacher::where('schoolId', $school->id);
+    private function assignedSchool(): School
+    {
+        abort_unless(auth()->user()->schoolId, 403, 'No school assigned.');
+        return School::findOrFail(auth()->user()->schoolId);
+    }
 
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('fullName', 'like', "%{$search}%")
-                  ->orWhere('nic', 'like', "%{$search}%");
-            });
-        }
+    private function ownedTeacher(string $id): Teacher
+    {
+        return Teacher::where('schoolId', $this->assignedSchool()->id)->findOrFail($id);
+    }
 
-        $teachers = $query->orderBy('fullName')->paginate(20)->withQueryString();
-        return view('dashboard.school.teachers.index', compact('school', 'teachers'));
+    public function show(string $id)
+    {
+        $teacher = $this->ownedTeacher($id)->load(['school', 'otherSchool', 'user']);
+        $options = TeacherOptions::all();
+        return view('dashboard.zonal.teachers.show', compact('teacher', 'options'));
+    }
+
+    public function edit(string $id)
+    {
+        $teacher = $this->ownedTeacher($id)->load(['school', 'otherSchool', 'user']);
+        $teacher->census_no = $this->assignedSchool()->censusNo;
+        $options = TeacherOptions::all();
+        return view('dashboard.zonal.teachers.edit', compact('teacher', 'options'));
+    }
+
+    public function update(Request $request, string $id)
+    {
+        $this->ownedTeacher($id);
+        $request->merge(['nic' => strtoupper(trim((string) $request->input('nic')))]);
+        return DB::transaction(fn () => app(\App\Http\Controllers\Zonal\TeacherController::class)->update($request, $id));
+    }
+
+    public function destroy(string $id)
+    {
+        return DB::transaction(function () use ($id) {
+            $teacher = $this->ownedTeacher($id);
+            abort_if($teacher->userId === auth()->id(), 422, 'You cannot remove your own administrator profile.');
+            $user = $teacher->user;
+            if ($user) {
+                abort_unless($user->schoolId === $teacher->schoolId && in_array($user->role, [User::ROLE_TEACHER, User::ROLE_SCHOOL_ADMIN], true), 403);
+            }
+            $name = $teacher->fullName;
+            $teacher->delete();
+            $user?->delete();
+            \App\Models\AuditLog::create([
+                'userId' => auth()->id(), 'userEmail' => auth()->user()->email,
+                'action' => 'DELETE_TEACHER', 'resourceType' => 'teacher', 'resourceId' => $id,
+                'details' => ['name' => $name, 'schoolId' => $this->assignedSchool()->id],
+            ]);
+            return redirect()->route('school.teachers')->with('success', "Teacher '$name' removed.");
+        });
     }
 
     public function create()
     {
-        $school = School::find(auth()->user()->schoolId);
+        $school = $this->assignedSchool();
         $schools = School::where('isActive', true)->orderBy('name')->get();
         $options = TeacherOptions::all();
         $subjects = TeacherOptions::codes() ?: [];
@@ -46,18 +87,25 @@ class TeacherController extends Controller
 
     public function store(Request $request)
     {
+        return DB::transaction(fn () => $this->storeTeacher($request));
+    }
+
+    private function storeTeacher(Request $request)
+    {
+        $request->merge(['nic' => strtoupper(trim((string) $request->input('nic')))]);
         $validated = $request->validate([
             'nic' => 'required|string|max:20|unique:teacher,nic',
             'full_name' => 'required|string|max:255',
             'date_of_birth' => 'required|date',
-            'email' => 'nullable|email|max:255',
+            'email' => 'nullable|email|max:255|unique:user,email',
         ]);
 
         $nic = strtoupper(trim($request->input('nic')));
         $fullName = trim($request->input('full_name'));
         $nameWithInitials = $request->input('nameWithInitials') ?: $fullName;
-        $schoolId = auth()->user()->schoolId;
-        $school = School::find($schoolId);
+        $school = $this->assignedSchool();
+        $schoolId = $school->id;
+        $request->merge(['schoolId' => $schoolId, 'census_no' => $school->censusNo]);
         $censusNo = $school ? $school->censusNo : $request->input('census_no');
 
         // Format profall
@@ -197,18 +245,16 @@ class TeacherController extends Controller
      */
     public function export(Request $request)
     {
-        $school = School::find(auth()->user()->schoolId);
+        $school = $this->assignedSchool();
         if (!$school) abort(404, 'No school assigned.');
 
         $query = Teacher::with(['school'])
             ->where('teacher.schoolId', $school->id);
 
-        if ($request->filled('ids')) {
+        if ($request->has('ids')) {
             $ids = is_array($request->get('ids')) ? $request->get('ids') : explode(',', $request->get('ids'));
             $ids = array_filter(array_map('trim', $ids));
-            if (!empty($ids)) {
-                $query->whereIn('teacher.id', $ids);
-            }
+            $query->whereIn('teacher.id', $ids);
         } elseif ($search = trim($request->input('search', ''))) {
             $query->where(function ($q) use ($search) {
                 $q->where('fullName', 'like', "%{$search}%")
