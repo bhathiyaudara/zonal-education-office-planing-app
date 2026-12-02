@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\School;
 use App\Models\StudentCount;
 use App\Models\Teacher;
-use App\Models\Subject;
 use App\Models\User;
+use App\Services\StudentCensusService;
 use Illuminate\Support\Facades\Auth;
 
 class DashboardController extends Controller
@@ -44,15 +44,13 @@ class DashboardController extends Controller
     private function schoolDashboard()
     {
         $user = Auth::user();
-        $school = School::with(['teachers', 'studentCounts' => function ($q) {
-            $q->where('academicYear', date('Y'))->orderByRaw("CAST(SUBSTRING(grade, 7) AS UNSIGNED) ASC");
-        }])->find($user->schoolId);
-
-        if (!$school) {
+        if (!$user->schoolId || !School::where('id', $user->schoolId)->exists()) {
             abort(404, 'No school assigned.');
         }
 
-        return view('dashboard.school.index', compact('school'));
+        $analytics = StudentCensusService::loadSchoolWithAnalytics($user->schoolId, ['teachers']);
+
+        return view('dashboard.school.index', $analytics);
     }
 
     private function teacherDashboard()

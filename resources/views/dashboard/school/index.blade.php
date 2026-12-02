@@ -89,64 +89,12 @@
         </div>
     </div>
 
-    {{-- Student Counts --}}
-    <div class="zems-card-base p-6">
-        <div class="flex items-center justify-between mb-4">
-            <h2 class="text-lg font-bold text-slate-900">Student Counts ({{ date('Y') }})</h2>
-            <a href="{{ route('school.students') }}" class="zems-btn-secondary py-1.5 px-3 shadow-none text-xs">
-                <svg class="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                Manage Demographics
-            </a>
-        </div>
-        <div class="zems-table-container">
-            <table class="zems-table">
-                <thead>
-                    <tr class="zems-table-header-row">
-                        <th class="zems-table-th">Grade</th>
-                        <th class="zems-table-th text-center">Classes</th>
-                        <th class="zems-table-th text-center !text-blue-500">Male</th>
-                        <th class="zems-table-th text-center !text-pink-500">Female</th>
-                        <th class="zems-table-th text-center">Total</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($school->studentCounts as $sc)
-                    <tr class="zems-table-row">
-                        <td class="zems-table-td font-semibold text-slate-700">{{ $sc->grade }}</td>
-                        <td class="zems-table-td text-center">
-                            <span class="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-lg border border-indigo-100">{{ $sc->classCount ?? 0 }}</span>
-                        </td>
-                        <td class="zems-table-td text-center font-bold text-blue-600">{{ $sc->maleCount }}</td>
-                        <td class="zems-table-td text-center font-bold text-pink-600">{{ $sc->femaleCount }}</td>
-                        <td class="zems-table-td text-center font-black text-slate-900">{{ $sc->maleCount + $sc->femaleCount }}</td>
-                    </tr>
-                    @empty
-                    <tr class="zems-table-row">
-                        <td colspan="5" class="zems-table-td text-center text-slate-500 py-8">
-                            No student counts have been recorded for this academic year yet.
-                            <br>
-                            <a href="{{ route('school.students') }}" class="text-emerald-600 hover:text-emerald-700 font-bold mt-2 inline-block">Manage Demographics →</a>
-                        </td>
-                    </tr>
-                    @endforelse
-
-                    @if($school->studentCounts->count() > 0)
-                    <tr class="bg-gradient-to-r from-slate-50 to-white border-t-2 border-slate-200">
-                        <td class="zems-table-td text-right text-xs tracking-widest uppercase font-black text-slate-500">TOTAL</td>
-                        <td class="zems-table-td text-center">
-                            <span class="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-black rounded-lg border border-emerald-100">{{ $school->studentCounts->sum('classCount') }}</span>
-                        </td>
-                        <td class="zems-table-td text-center text-lg font-black text-blue-600">{{ $school->studentCounts->sum('maleCount') }}</td>
-                        <td class="zems-table-td text-center text-lg font-black text-pink-600">{{ $school->studentCounts->sum('femaleCount') }}</td>
-                        <td class="zems-table-td text-center">
-                            <span class="px-3 py-1 bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm font-black rounded-xl text-base">{{ $school->studentCounts->sum('maleCount') + $school->studentCounts->sum('femaleCount') }}</span>
-                        </td>
-                    </tr>
-                    @endif
-                </tbody>
-            </table>
-        </div>
-    </div>
+    {{-- Student & Subject Analytics --}}
+    @include('dashboard.partials.student-subject-analytics', [
+        'countsUpdateUrl' => route('school.students.update'),
+        'subjectStatsSaveUrl' => route('school.subject-statistics.save'),
+        'manageStudentsUrl' => route('school.students'),
+    ])
 
     {{-- Teachers List --}}
     <div class="zems-card-base p-6">

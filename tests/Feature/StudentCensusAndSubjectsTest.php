@@ -272,4 +272,97 @@ class StudentCensusAndSubjectsTest extends TestCase
             'totalCount' => 30,
         ]);
     }
+
+    public function test_school_admin_sees_student_and_subject_analytics_on_dashboard_and_students_page(): void
+    {
+        $school = School::create([
+            'id' => 'sch-hattota-admin',
+            'name' => 'CP/WIL/HATTOTA AMUNA MAHA VIDYALAYA',
+            'censusNo' => '04143',
+            'eduDivision' => 'Laggala',
+        ]);
+
+        $schoolAdmin = User::create([
+            'id' => 'u-school-admin-test',
+            'name' => 'School Admin',
+            'email' => 'principal.04143@wilgamuwa.com',
+            'password' => bcrypt('secret'),
+            'role' => User::ROLE_SCHOOL_ADMIN,
+            'schoolId' => $school->id,
+        ]);
+
+        $this->actingAs($schoolAdmin);
+
+        foreach ([route('dashboard'), route('school.students')] as $url) {
+            $response = $this->get($url);
+            $response->assertOk();
+            $response->assertSee('Student & Subject Analytics', false);
+            $response->assertSee('Grade Breakdown (1–13)', false);
+            $response->assertSee('O/L Subjects (Grades 10 & 11)', false);
+            $response->assertSee('A/L Subjects & Streams (Grades 12 & 13)', false);
+            $response->assertSee('Geography');
+            $response->assertSee('Commerce (වාණිජ)');
+            $response->assertSee('+ Add O/L Subject', false);
+            $response->assertSee('+ Add Stream', false);
+            $response->assertSee('+ Add A/L Subject', false);
+        }
+    }
+
+    public function test_school_admin_can_save_and_delete_own_subject_statistic(): void
+    {
+        $school = School::create([
+            'id' => 'sch-own-stat',
+            'name' => 'Hathota Amuna MV',
+            'censusNo' => '04143',
+            'eduDivision' => 'Laggala',
+        ]);
+
+        $schoolAdmin = User::create([
+            'id' => 'u-school-admin-stat',
+            'name' => 'School Admin',
+            'email' => 'admin.04143@wilgamuwa.com',
+            'password' => bcrypt('secret'),
+            'role' => User::ROLE_SCHOOL_ADMIN,
+            'schoolId' => $school->id,
+        ]);
+
+        $this->actingAs($schoolAdmin);
+
+        // Even if another censusNo is injected in payload, controller forces the authenticated user's school
+        $res = $this->postJson(route('school.subject-statistics.save'), [
+            'schoolCensusNo' => '99999',
+            'level' => 'AL',
+            'subject' => 'ආර්ථික විද්‍යාව',
+            'academicYear' => '2025',
+            'grade_first_male' => 10,
+            'grade_first_female' => 14,
+            'grade_second_male' => 8,
+            'grade_second_female' => 11,
+        ]);
+
+        $res->assertOk()->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('subject_statistic', [
+            'schoolId' => $school->id,
+            'schoolCensusNo' => '04143',
+            'level' => 'AL',
+            'grade' => 'Grade 12',
+            'subject' => 'ආර්ථික විද්‍යාව',
+            'totalCount' => 24,
+        ]);
+
+        $delRes = $this->deleteJson(route('school.subject-statistics.delete'), [
+            'level' => 'AL',
+            'subject' => 'ආර්ථික විද්‍යාව',
+            'academicYear' => '2025',
+        ]);
+
+        $delRes->assertOk()->assertJson(['success' => true]);
+
+        $this->assertDatabaseMissing('subject_statistic', [
+            'schoolId' => $school->id,
+            'level' => 'AL',
+            'subject' => 'ආර්ථික විද්‍යාව',
+        ]);
+    }
 }

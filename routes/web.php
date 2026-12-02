@@ -130,6 +130,8 @@ Route::middleware('auth')->group(function () {
         // Students & Classes
         Route::get('/students', [\App\Http\Controllers\School\StudentController::class, 'index'])->name('school.students');
         Route::put('/students/update', [\App\Http\Controllers\School\StudentController::class, 'updateCounts'])->name('school.students.update');
+        Route::post('/subject-statistics', [\App\Http\Controllers\School\StudentController::class, 'saveSubjectStatistic'])->name('school.subject-statistics.save');
+        Route::delete('/subject-statistics', [\App\Http\Controllers\School\StudentController::class, 'deleteSubjectStatistic'])->name('school.subject-statistics.delete');
 
         // Buildings & Facilities
         Route::get('/digital-infrastructure', [\App\Http\Controllers\DigitalInfrastructureController::class, 'edit'])->name('school.digital');

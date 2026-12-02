@@ -582,4 +582,100 @@ class StudentCensusService
             'al_streams' => $streamList,
         ];
     }
+
+    /**
+     * Load a school with normalized student counts (preferring current year, falling back to 2025)
+     * alongside its O/L, A/L subjects, streams, and selectable subject/stream catalogs.
+     */
+    public static function loadSchoolWithAnalytics(string $schoolId, array $extraRelations = []): array
+    {
+        $currentYear = date('Y');
+        $relations = array_merge($extraRelations, [
+            'studentCounts' => fn($q) => $q->whereIn('academicYear', [$currentYear, '2025', '2026']),
+        ]);
+
+        $school = School::with($relations)->findOrFail($schoolId);
+
+        $preferredCounts = $school->studentCounts->where('academicYear', $currentYear);
+        if ($preferredCounts->isEmpty()) {
+            $preferredCounts = $school->studentCounts->where('academicYear', '2025');
+        }
+        $sortedCounts = $preferredCounts->sortBy(function ($item) {
+            return (int) preg_replace('/[^0-9]/', '', (string) $item->grade);
+        })->values();
+        $school->setRelation('studentCounts', $sortedCounts);
+
+        return [
+            'school' => $school,
+            'schoolSubjects' => self::getSchoolSubjects($school->censusNo, $school->name),
+            'availableOlSubjects' => self::getAvailableOlSubjects(),
+            'availableAlSubjects' => self::getAvailableAlSubjects(),
+            'availableAlStreams' => self::getAvailableAlStreams(),
+        ];
+    }
+
+    /**
+     * Persist O/L, A/L subject or stream enrollment counts for a school.
+     */
+    public static function saveSubjectStatisticData(array $validated, ?School $forcedSchool = null): void
+    {
+        $year = $validated['academicYear'] ?: '2025';
+        $school = $forcedSchool;
+
+        if (!$school) {
+            if (!empty($validated['schoolId'])) {
+                $school = School::find($validated['schoolId']);
+            } elseif (!empty($validated['schoolCensusNo'])) {
+                $school = School::where('censusNo', $validated['schoolCensusNo'])
+                    ->orWhere('censusNo', str_pad($validated['schoolCensusNo'], 5, '0', STR_PAD_LEFT))
+                    ->first();
+            }
+        }
+
+        $cNo = $school ? ($school->censusNo ?: $school->id) : ($validated['schoolCensusNo'] ?? null);
+        $sName = $school ? $school->name : ($validated['schoolName'] ?? 'Unknown School');
+
+        $isOl = ($validated['level'] === 'OL');
+        $grades = [
+            $isOl ? 'Grade 10' : 'Grade 12' => [
+                'male' => (int) ($validated['grade_first_male'] ?? 0),
+                'female' => (int) ($validated['grade_first_female'] ?? 0),
+            ],
+            $isOl ? 'Grade 11' : 'Grade 13' => [
+                'male' => (int) ($validated['grade_second_male'] ?? 0),
+                'female' => (int) ($validated['grade_second_female'] ?? 0),
+            ],
+        ];
+
+        foreach ($grades as $gradeName => $counts) {
+            SubjectStatistic::updateOrCreate(
+                [
+                    'schoolCensusNo' => $cNo,
+                    'level' => $validated['level'],
+                    'grade' => $gradeName,
+                    'subject' => $validated['subject'],
+                    'academicYear' => $year,
+                ],
+                [
+                    'schoolId' => $school?->id,
+                    'schoolName' => $sName,
+                    'maleCount' => $counts['male'],
+                    'femaleCount' => $counts['female'],
+                    'totalCount' => $counts['male'] + $counts['female'],
+                ]
+            );
+        }
+    }
+
+    /**
+     * Delete subject/stream statistics for a given school, level, subject, and academic year.
+     */
+    public static function deleteSubjectStatisticData(string $censusNo, string $level, string $subject, string $year = '2025'): void
+    {
+        SubjectStatistic::where('schoolCensusNo', $censusNo)
+            ->where('level', $level)
+            ->where('subject', $subject)
+            ->where('academicYear', $year ?: '2025')
+            ->delete();
+    }
 }

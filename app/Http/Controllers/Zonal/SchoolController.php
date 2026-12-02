@@ -265,61 +265,7 @@ class SchoolController extends Controller
             'grade_second_female' => 'nullable|integer|min:0',
         ]);
 
-        $year = $validated['academicYear'] ?: '2025';
-        $school = null;
-        if (!empty($validated['schoolId'])) {
-            $school = School::find($validated['schoolId']);
-        } elseif (!empty($validated['schoolCensusNo'])) {
-            $school = School::where('censusNo', $validated['schoolCensusNo'])
-                ->orWhere('censusNo', str_pad($validated['schoolCensusNo'], 5, '0', STR_PAD_LEFT))
-                ->first();
-        }
-
-        $cNo = $school ? $school->censusNo : ($validated['schoolCensusNo'] ?? null);
-        $sName = $school ? $school->name : ($validated['schoolName'] ?? 'Unknown School');
-
-        $isOl = ($validated['level'] === 'OL');
-        $gradeFirst = $isOl ? 'Grade 10' : 'Grade 12';
-        $gradeSecond = $isOl ? 'Grade 11' : 'Grade 13';
-
-        $g1M = (int)($validated['grade_first_male'] ?? 0);
-        $g1F = (int)($validated['grade_first_female'] ?? 0);
-        $g2M = (int)($validated['grade_second_male'] ?? 0);
-        $g2F = (int)($validated['grade_second_female'] ?? 0);
-
-        \App\Models\SubjectStatistic::updateOrCreate(
-            [
-                'schoolCensusNo' => $cNo,
-                'level' => $validated['level'],
-                'grade' => $gradeFirst,
-                'subject' => $validated['subject'],
-                'academicYear' => $year,
-            ],
-            [
-                'schoolId' => $school?->id,
-                'schoolName' => $sName,
-                'maleCount' => $g1M,
-                'femaleCount' => $g1F,
-                'totalCount' => $g1M + $g1F,
-            ]
-        );
-
-        \App\Models\SubjectStatistic::updateOrCreate(
-            [
-                'schoolCensusNo' => $cNo,
-                'level' => $validated['level'],
-                'grade' => $gradeSecond,
-                'subject' => $validated['subject'],
-                'academicYear' => $year,
-            ],
-            [
-                'schoolId' => $school?->id,
-                'schoolName' => $sName,
-                'maleCount' => $g2M,
-                'femaleCount' => $g2F,
-                'totalCount' => $g2M + $g2F,
-            ]
-        );
+        StudentCensusService::saveSubjectStatisticData($validated);
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
@@ -340,13 +286,12 @@ class SchoolController extends Controller
             'academicYear' => 'nullable|string',
         ]);
 
-        $year = $validated['academicYear'] ?: '2025';
-
-        \App\Models\SubjectStatistic::where('schoolCensusNo', $validated['schoolCensusNo'])
-            ->where('level', $validated['level'])
-            ->where('subject', $validated['subject'])
-            ->where('academicYear', $year)
-            ->delete();
+        StudentCensusService::deleteSubjectStatisticData(
+            $validated['schoolCensusNo'],
+            $validated['level'],
+            $validated['subject'],
+            $validated['academicYear'] ?: '2025'
+        );
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
