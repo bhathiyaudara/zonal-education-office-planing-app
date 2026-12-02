@@ -123,6 +123,7 @@ class DigitalInfrastructureController extends Controller
             $data['surveyDate'] = now()->format('Y-m-d');
             $data['reporterName'] = $request->user()->name;
             $data['connections'] = array_values($data['connections'] ?? []);
+            $data['ideaHubEquipment'] = $data['ideaHubStatus'] === 'yes' ? $data['ideaHubEquipment'] : null;
             $data['version'] = ($report?->version ?? 0) + 1;
             $data['updatedBy'] = $request->user()->id;
             $report = Digital::updateOrCreate(['schoolId' => $school->id], $data);
@@ -162,6 +163,10 @@ class DigitalInfrastructureController extends Controller
                 }
                 $headers = array_merge($headers, ['Lab status', 'Lab required', 'Lab space', 'Repair cost (LKR)', 'Working smart classrooms', 'Faulty smart classrooms', 'Idea Hub', 'Maintenance workshops this year', 'Last maintenance date', 'Internet status', 'Number of connections', 'Connection details (JSON)', 'LAN status', 'Wi-Fi status', 'Priority needs', 'Notes', 'Last updated']);
                 $headers = array_merge($headers, ['Maintenance workshops before this survey year', 'Teaching classrooms', 'Learning classrooms', 'Has computer lab', 'Smart classrooms available', 'Total smart classrooms', 'Smartboard available', 'Total smartboards', 'Internet facility', 'Internal network available', 'Internal network working', 'Wi-Fi available', 'Wi-Fi working']);
+                $headers[] = 'Total Idea Hub boards';
+                foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
+                    foreach (Digital::ideaHubItems($room) as $item => $label) $headers[] = "$roomLabel - $label";
+                }
                 $this->csv($handle, $headers);
                 foreach ($rows as $school) {
                     $r = $school->digitalInfrastructure;
@@ -181,6 +186,12 @@ class DigitalInfrastructureController extends Controller
                         $r ? ($boards > 0 ? 'Yes' : 'No') : null, $boards, $availability($r?->internetStatus),
                         $availability($r?->lanStatus), $availability($r?->lanStatus, true),
                         $availability($r?->wifiStatus), $availability($r?->wifiStatus, true)]);
+                    $row[] = $r?->ideaHubBoardCount();
+                    foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
+                        foreach (Digital::ideaHubItems($room) as $item => $label) {
+                            $row[] = $r?->ideaHubStatus === 'no' ? 0 : data_get($r?->ideaHubEquipment, "$room.$item");
+                        }
+                    }
                     $this->csv($handle, $row);
                 }
             }

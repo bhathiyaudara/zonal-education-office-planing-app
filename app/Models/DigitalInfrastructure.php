@@ -12,6 +12,7 @@ class DigitalInfrastructure extends Model
 
     protected $casts = [
         'inventory' => 'array',
+        'ideaHubEquipment' => 'array',
         'connections' => 'array',
         'surveyDate' => 'date',
         'lastMaintenanceDate' => 'date',
@@ -32,7 +33,7 @@ class DigitalInfrastructure extends Model
     ];
 
     public const PERIPHERALS = [
-        'monitors' => 'Desktop monitors', 'keyboards' => 'Keyboards', 'mice' => 'Mice',
+        'monitors' => 'Desktop monitors', 'keyboards' => 'Keyboards', 'mice' => 'Mouse',
         'ups' => 'UPS units', 'printersOnly' => 'Printers', 'scanners' => 'Scanners', 'headsets' => 'Headsets',
         'otherEquipment' => 'Other equipment (not listed above)',
     ];
@@ -44,6 +45,26 @@ class DigitalInfrastructure extends Model
     ];
 
     public const SMARTBOARD_TYPES = ['smartboardsWithoutOps', 'smartboardsWithOps', 'smartboards'];
+
+    public const IDEA_HUB_ROOMS = ['delivery' => 'Delivery classroom', 'receiving' => 'Receiving classroom'];
+
+    public const IDEA_HUB_ITEMS = [
+        'boards' => 'Idea Hub smartboards', 'cameras' => 'Cameras',
+        'accessPoints' => 'Access points', 'switches' => 'Network switches',
+        'shareKeys' => 'Idea Share keys',
+    ];
+
+    public static function ideaHubItems(string $room): array
+    {
+        return $room === 'delivery' ? self::IDEA_HUB_ITEMS : array_intersect_key(self::IDEA_HUB_ITEMS, array_flip(['boards', 'cameras', 'accessPoints']));
+    }
+
+    public function ideaHubBoardCount(): ?int
+    {
+        if ($this->ideaHubStatus === 'no') return 0;
+        if ($this->ideaHubEquipment === null || $this->ideaHubStatus !== 'yes') return null;
+        return (int) data_get($this->ideaHubEquipment, 'delivery.boards', 0) + (int) data_get($this->ideaHubEquipment, 'receiving.boards', 0);
+    }
 
     public const CONDITIONS = [
         'working' => 'Working', 'faulty' => 'Not working',

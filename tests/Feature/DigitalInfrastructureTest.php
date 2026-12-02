@@ -36,6 +36,7 @@ class DigitalInfrastructureTest extends TestCase
         });
         (require database_path('migrations/2026_12_02_000000_create_school_digital_infrastructure_table.php'))->up();
         (require database_path('migrations/2026_12_02_000001_extend_digital_infrastructure_details.php'))->up();
+        (require database_path('migrations/2026_12_02_000002_add_idea_hub_equipment.php'))->up();
         $this->school('a', 'School A');
         $this->school('b', 'School B', ['eduDivision' => 'Laggala']);
         $this->signIn();
@@ -325,6 +326,71 @@ class DigitalInfrastructureTest extends TestCase
             'Smartboards — Android / other OS, without OPS - Working' => '2', 'Smartboards — with OPS computer - Not working' => '1'] as $column => $value) {
             $this->assertSame($value, $row[$column], $column);
         }
+    }
+
+    public function test_idea_hub_delivery_receiving_equipment_round_trips_and_exports_without_double_counting(): void
+    {
+        $data = $this->payload();
+        $data['ideaHubStatus'] = 'yes';
+        $data['ideaHubEquipment'] = [
+            'delivery' => ['boards' => 1, 'cameras' => 2, 'accessPoints' => 1, 'switches' => 1, 'shareKeys' => 3],
+            'receiving' => ['boards' => 2, 'cameras' => 2, 'accessPoints' => 2],
+        ];
+        $data['inventory']['smartboardsWithOps']['working'] = 3;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
+        $r = Digital::firstOrFail();
+        $this->assertSame($data['ideaHubEquipment'], $r->ideaHubEquipment);
+        $this->assertSame(3, $r->ideaHubBoardCount());
+        $this->assertSame(3, $r->deviceCount());
+        $this->get(route('zonal.digital.edit', 'a'))->assertOk()->assertSee('Delivery classroom')->assertSee('Receiving classroom')
+            ->assertSee('name="ideaHubEquipment[delivery][shareKeys]"', false)->assertSee('name="ideaHubEquipment[receiving][boards]"', false);
+        $this->get(route('zonal.digital.index'))->assertOk()->assertSee('Delivery: 1')->assertSee('Receiving: 2');
+        $csv = $this->get(route('zonal.digital.export', ['search' => 'School A']))->streamedContent();
+        $rows = array_map('str_getcsv', explode("\n", trim(substr($csv, 3))));
+        $row = array_combine($rows[0], $rows[1]);
+        $this->assertSame('3', $row['Total Idea Hub boards']);
+        foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
+            foreach (Digital::ideaHubItems($room) as $item => $label) {
+                $this->assertSame((string) $data['ideaHubEquipment'][$room][$item], $row["$roomLabel - $label"]);
+            }
+        }
+        $data['version'] = 1;
+        $data['ideaHubEquipment']['delivery']['cameras'] = 4;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
+        $this->assertSame(4, $r->fresh()->ideaHubEquipment['delivery']['cameras']);
+        $data['version'] = 2;
+        $data['ideaHubStatus'] = 'no';
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasNoErrors();
+        $this->assertNull($r->fresh()->ideaHubEquipment);
+        $this->assertSame(0, $r->fresh()->ideaHubBoardCount());
+    }
+
+    public function test_idea_hub_details_validate_counts_and_preserve_unassessed_history(): void
+    {
+        $legacy = $this->report('a', ['ideaHubStatus' => 'yes']);
+        $this->assertNull($legacy->ideaHubBoardCount());
+        $this->get(route('zonal.digital.index'))->assertOk()->assertSee('Not counted');
+        $data = $this->payload();
+        $data['version'] = 1;
+        $data['ideaHubStatus'] = 'yes';
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment');
+        $this->flushSession();
+        $data['ideaHubEquipment'] = [
+            'delivery' => ['boards' => 0, 'cameras' => 0, 'accessPoints' => 0, 'switches' => 0, 'shareKeys' => 0],
+            'receiving' => ['boards' => 0, 'cameras' => 0, 'accessPoints' => 0],
+        ];
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment');
+        $this->flushSession();
+        $data['ideaHubEquipment']['delivery']['boards'] = 2; // No smartboards in main inventory.
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment');
+        $this->flushSession();
+        $data['inventory']['smartboardsWithoutOps']['working'] = 2;
+        $data['ideaHubEquipment']['receiving']['cameras'] = -1;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment.receiving.cameras');
+        $this->flushSession();
+        $data['ideaHubEquipment']['receiving']['cameras'] = 1.5;
+        $this->put(route('zonal.digital.update', 'a'), $data)->assertSessionHasErrors('ideaHubEquipment.receiving.cameras');
+        $this->assertNull($legacy->fresh()->ideaHubEquipment);
     }
 
     public function test_older_combined_counts_are_preserved_until_school_staff_classify_them(): void

@@ -52,12 +52,25 @@ class SaveDigitalInfrastructureRequest extends FormRequest
             }
         }
 
+        $rules['ideaHubEquipment'] = 'exclude_unless:ideaHubStatus,yes|required|array:delivery,receiving';
+        foreach (Digital::IDEA_HUB_ROOMS as $room => $label) {
+            $rules["ideaHubEquipment.$room"] = 'exclude_unless:ideaHubStatus,yes|required|array:'.implode(',', array_keys(Digital::ideaHubItems($room)));
+            foreach (Digital::ideaHubItems($room) as $item => $itemLabel) {
+                $rules["ideaHubEquipment.$room.$item"] = 'exclude_unless:ideaHubStatus,yes|required|integer|min:0|max:100000';
+            }
+        }
+
         return $rules;
     }
 
     public function attributes(): array
     {
         $attributes = [];
+        foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
+            foreach (Digital::ideaHubItems($room) as $item => $itemLabel) {
+                $attributes["ideaHubEquipment.$room.$item"] = "$roomLabel — $itemLabel";
+            }
+        }
         foreach (Digital::inventoryTypes() as $key => $label) {
             foreach (Digital::CONDITIONS as $condition => $title) {
                 $attributes["inventory.$key.$condition"] = "$label — $title";
@@ -83,6 +96,15 @@ class SaveDigitalInfrastructureRequest extends FormRequest
                 $validator->errors()->add('deviceSufficiency', 'Select insufficient devices when additional equipment is required.');
             }
             $connections = $this->input('connections', []) ?? [];
+            if ($this->input('ideaHubStatus') === 'yes') {
+                $hubBoards = (int) $this->input('ideaHubEquipment.delivery.boards') + (int) $this->input('ideaHubEquipment.receiving.boards');
+                $allBoards = collect(Digital::SMARTBOARD_TYPES)->sum(fn ($type) => (int) $this->input("inventory.$type.working") + (int) $this->input("inventory.$type.faulty"));
+                if ($hubBoards === 0) {
+                    $validator->errors()->add('ideaHubEquipment', 'Enter at least one delivery or receiving Idea Hub board when an Idea Hub solution is available.');
+                } elseif ($hubBoards > $allBoards) {
+                    $validator->errors()->add('ideaHubEquipment', 'Idea Hub boards must also be included in the smartboard inventory above. Their total cannot exceed all smartboards owned.');
+                }
+            }
             if (in_array($this->input('internetStatus'), ['active', 'inactive', 'intermittent'], true) && count($connections) === 0) {
                 $validator->errors()->add('connections', 'Add at least one internet connection for the selected connectivity status.');
             }

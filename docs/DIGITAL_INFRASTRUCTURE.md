@@ -11,6 +11,7 @@ The form captures:
 - One flat item list: desktop system units, laptops, all-in-ones, tablets, smartboards without OPS (Android or another OS), smartboards with an OPS computer, projectors, desktop monitors, keyboards, mice, UPS units, printers, scanners, headsets, and other equipment. Every item has working, faulty, repair/replacement, and additional required counts. Other equipment excludes anything counted in another row; describe it in remarks.
 - Device sufficiency, computer lab availability/usability, whether a lab is required, room readiness, and estimated repair cost in LKR.
 - Working/faulty smart classrooms, teaching classrooms, learning classrooms, Idea Hub availability, maintenance workshops during and before the survey year, and last maintenance date.
+- Idea Hub equipment by classroom role: delivery classrooms record smartboards, cameras, access points, network switches and Idea Share keys; receiving classrooms record smartboards, cameras and access points. Counts include working and faulty stock. Selecting Yes requires all eight item counts, using 0 for absent items, and at least one board. Idea Hub boards must also be included in the main smartboard inventory; these role counts do not add extra devices to that total.
 - Internet status, up to ten connections with type/provider/allowance/monthly fee/speed, and wired LAN/Wi-Fi availability and working status.
 - Priority needs and remarks.
 
@@ -46,6 +47,8 @@ Smart classroom and smartboard availability and totals are calculated from worki
 
 The extension migration adds nullable historical-maintenance and classroom counts without changing existing submissions. They remain blank in older reports until reviewed and saved. Newly introduced other-equipment counts also export blank for older reports until collected.
 
+Idea Hub equipment is a separate nullable JSON answer. Existing Yes/unknown reports show uncollected board counts as “Not counted”; No reports show 0. The zonal directory shows total, delivery and receiving boards. Detailed CSV exports the total and all eight equipment counts. Changing Idea Hub availability to No or Not assessed clears its current equipment answers; the previous answers remain in the audit log.
+
 ## Installation and deployment
 
 1. Back up the existing modified files and database before deployment.
@@ -69,6 +72,14 @@ php artisan migrate --force --path=database/migrations/2026_12_02_000001_extend_
 ```
 
 Fresh installations run both migrations in order. Retain extension columns on rollback to preserve collected answers.
+
+The Idea Hub equipment extension also requires this additive migration before uploading its model, request, controller and views:
+
+```sh
+php artisan migrate --force --path=database/migrations/2026_12_02_000002_add_idea_hub_equipment.php
+```
+
+Fresh installations run all three migrations in filename order. Retain the JSON column during code rollback.
 
 ## Verification
 

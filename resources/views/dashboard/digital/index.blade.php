@@ -44,7 +44,7 @@
         <div class="p-4 sm:p-6 border-b border-slate-100 flex flex-wrap gap-2 items-center justify-between"><div><h2 id="school-list-heading" class="font-bold text-lg text-slate-900">{{ Digital::FILTERS[$filters['need']] }}</h2><p class="text-sm text-slate-500 mt-1">{{ $schools->total() }} schools · Open a school to collect or update its report.</p></div><span class="text-xs text-slate-500">Device figures below show working units</span></div>
         <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th scope="col" class="p-4 min-w-[240px]">School</th><th scope="col" class="p-4">Devices</th><th scope="col" class="p-4">Smartboards</th><th scope="col" class="p-4">Sufficiency</th><th scope="col" class="p-4 min-w-[140px]">Lab / requirement</th><th scope="col" class="p-4 min-w-[150px]">Internet</th><th scope="col" class="p-4 min-w-[125px]">Report</th><th scope="col" class="p-4">Action</th></tr></thead>
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th scope="col" class="p-4 min-w-[240px]">School</th><th scope="col" class="p-4">Devices</th><th scope="col" class="p-4">Smartboards</th><th scope="col" class="p-4 min-w-[140px]">Idea Hub boards (owned)</th><th scope="col" class="p-4">Sufficiency</th><th scope="col" class="p-4 min-w-[140px]">Lab / requirement</th><th scope="col" class="p-4 min-w-[150px]">Internet</th><th scope="col" class="p-4 min-w-[125px]">Report</th><th scope="col" class="p-4">Action</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($schools as $school)
                     @php($r = $school->digitalInfrastructure)
@@ -52,6 +52,7 @@
                         <th scope="row" class="p-4 font-normal"><a href="{{ route('zonal.digital.edit', $school->id) }}" class="font-bold text-slate-900 hover:text-blue-700">{{ $school->name }}</a><p class="text-xs text-slate-500 mt-1">{{ $school->censusNo ?: 'No census number' }} · {{ $school->eduDivision }} · {{ $school->schoolType }}</p></th>
                         <td class="p-4">@if($r)<span class="font-bold text-lg">{{ $r->deviceCount('working') }}</span><p class="text-xs text-slate-400">{{ $r->deviceCount() }} owned</p>@else<span class="text-slate-400">—</span>@endif</td>
                         <td class="p-4">@if($r)<span class="font-bold">{{ $r->smartboardCount('working') }}</span><p class="text-xs text-slate-400">{{ $r->smartboardCount('faulty') }} faulty</p>@else<span class="text-slate-400">—</span>@endif</td>
+                        <td class="p-4">@if($r && $r->ideaHubBoardCount() !== null)<span class="font-bold">{{ $r->ideaHubBoardCount() }}</span><p class="text-xs text-slate-500">Delivery: {{ data_get($r->ideaHubEquipment, 'delivery.boards', 0) }}</p><p class="text-xs text-slate-500">Receiving: {{ data_get($r->ideaHubEquipment, 'receiving.boards', 0) }}</p>@else<span class="text-xs text-slate-400">Not counted</span>@endif</td>
                         <td class="p-4">@if($r)<span class="text-xs font-bold rounded-lg px-2 py-1 {{ $r->deviceSufficiency === 'sufficient' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' }}">{{ ucfirst($r->deviceSufficiency) }}</span>@else<span class="text-slate-400">—</span>@endif</td>
                         <td class="p-4">@if($r)<span>{{ Digital::LAB[$r->labStatus] }}</span>@if($r->labNeeded)<p class="text-xs text-amber-800 font-bold mt-1">Lab required</p>@endif @else<span class="text-slate-400">—</span>@endif</td>
                         <td class="p-4">@if($r)<span>{{ Digital::INTERNET[$r->internetStatus] }}</span>@if($r->hasFibre())<p class="text-xs text-blue-700 font-semibold mt-1">Fibre connection</p>@endif @else<span class="text-slate-400">—</span>@endif</td>
@@ -59,7 +60,7 @@
                         <td class="p-4"><a href="{{ route('zonal.digital.edit', $school->id) }}" class="zems-btn-secondary whitespace-nowrap">{{ $r ? 'View / edit' : 'Collect data' }}</a></td>
                     </tr>
                     @empty
-                    <tr><td colspan="8" class="p-10 text-center text-slate-500">No schools match these filters. <a href="{{ route('zonal.digital.index') }}" class="text-blue-700 underline">Clear filters</a></td></tr>
+                    <tr><td colspan="9" class="p-10 text-center text-slate-500">No schools match these filters. <a href="{{ route('zonal.digital.index') }}" class="text-blue-700 underline">Clear filters</a></td></tr>
                     @endforelse
                 </tbody>
             </table>

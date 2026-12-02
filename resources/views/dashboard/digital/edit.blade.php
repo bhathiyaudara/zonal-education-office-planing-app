@@ -9,6 +9,13 @@
     $internetState = old('internetStatus', $report?->internetStatus ?? '');
     $smartClassrooms = [old('workingSmartClassrooms', $report?->workingSmartClassrooms ?? 0), old('faultySmartClassrooms', $report?->faultySmartClassrooms ?? 0)];
     $boardTotal = collect(Digital::SMARTBOARD_TYPES)->sum(fn ($type) => (int) data_get($inventory, "$type.working", 0) + (int) data_get($inventory, "$type.faulty", 0));
+    $ideaHubState = old('ideaHubStatus', $report?->ideaHubStatus ?? '');
+    $hubEquipment = [];
+    foreach (Digital::IDEA_HUB_ROOMS as $room => $roomLabel) {
+        foreach (Digital::ideaHubItems($room) as $item => $itemLabel) {
+            $hubEquipment[$room][$item] = old("ideaHubEquipment.$room.$item", data_get($report?->ideaHubEquipment, "$room.$item", ''));
+        }
+    }
 @endphp
 <div class="space-y-6 min-w-0">
     <div class="zems-header">
@@ -29,7 +36,7 @@
     </div>
     @endif
 
-    <form action="{{ $saveUrl }}" method="POST" class="space-y-6" x-data="{ connectionRows: @js(array_values($connectionRows ?? [])), internetState: @js($internetState), inventory: @js($inventory), smartClassrooms: @js($smartClassrooms), get smartboardTotal() { return @js(Digital::SMARTBOARD_TYPES).reduce((total, type) => total + Number(this.inventory[type].working || 0) + Number(this.inventory[type].faulty || 0), 0) } }">
+    <form action="{{ $saveUrl }}" method="POST" class="space-y-6" x-data="{ connectionRows: @js(array_values($connectionRows ?? [])), internetState: @js($internetState), inventory: @js($inventory), smartClassrooms: @js($smartClassrooms), ideaHubState: @js($ideaHubState), hubEquipment: @js($hubEquipment), get smartboardTotal() { return @js(Digital::SMARTBOARD_TYPES).reduce((total, type) => total + Number(this.inventory[type].working || 0) + Number(this.inventory[type].faulty || 0), 0) } }">
         @csrf
         @method('PUT')
         <input type="hidden" name="version" value="{{ old('version', $report?->version ?? 0) }}">
@@ -74,7 +81,7 @@
                 <x-digital-field name="faultySmartClassrooms" label="Unusable smart classrooms" type="number" :value="$report?->faultySmartClassrooms ?? 0" :required="true" min="0" max="10000" x-model="smartClassrooms[1]" />
                 <x-digital-field name="teachingClassrooms" label="Teaching classrooms" type="number" :value="$report?->teachingClassrooms" :required="true" min="0" max="10000" />
                 <x-digital-field name="learningClassrooms" label="Learning classrooms" type="number" :value="$report?->learningClassrooms" :required="true" min="0" max="10000" />
-                <x-digital-select name="ideaHubStatus" label="Idea Hub solution available?" :value="$report?->ideaHubStatus" :options="['yes' => 'Yes', 'no' => 'No', 'unknown' => 'Not assessed']" />
+                <x-digital-select name="ideaHubStatus" label="Idea Hub solution available?" :value="$report?->ideaHubStatus" :options="['yes' => 'Yes', 'no' => 'No', 'unknown' => 'Not assessed']" x-model="ideaHubState" />
                 <x-digital-field name="maintenanceWorkshopsThisYear" label="Maintenance workshops this survey year" type="number" :value="$report?->maintenanceWorkshopsThisYear ?? 0" :required="true" min="0" max="1000" />
                 <x-digital-field name="maintenanceWorkshopsBefore" label="Maintenance workshops before this survey year" type="number" :value="$report?->maintenanceWorkshopsBefore" :required="true" min="0" max="100000" />
                 <x-digital-field name="lastMaintenanceDate" label="Last equipment maintenance" type="date" :value="$report?->lastMaintenanceDate?->format('Y-m-d')" :max="now()->format('Y-m-d')" />
@@ -84,6 +91,31 @@
                 <p><span class="font-semibold">Smartboards available / total:</span> <output x-text="(smartboardTotal > 0 ? 'Yes' : 'No') + ' / ' + smartboardTotal">{{ $boardTotal > 0 ? 'Yes' : 'No' }} / {{ $boardTotal }}</output></p>
             </div>
             <p class="text-xs text-slate-500">Availability and totals are calculated from working and not-working counts. Enter 0 for verified absence in the classroom and maintenance fields.</p>
+        </section>
+
+        <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="idea-hub-heading" x-show="ideaHubState === 'yes'" x-cloak>
+            <div><h2 id="idea-hub-heading" class="text-lg font-bold text-slate-900">Idea Hub · Classroom equipment</h2><p class="text-sm text-slate-500 mt-1">Enter the items the school owns in each classroom type, including working and faulty items. Enter 0 for items not present. Idea Hub boards are part of the smartboard inventory above, not extra boards.</p></div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <caption class="sr-only">Idea Hub equipment in delivery and receiving classrooms</caption>
+                    <thead class="bg-slate-50"><tr><th scope="col" class="p-3 min-w-[180px]">Item</th>@foreach(Digital::IDEA_HUB_ROOMS as $roomLabel)<th scope="col" class="p-3 min-w-[180px]">{{ $roomLabel }}</th>@endforeach</tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                    @foreach(Digital::IDEA_HUB_ITEMS as $item => $itemLabel)
+                        <tr><th scope="row" class="p-3 font-semibold text-slate-700">{{ $itemLabel }}</th>
+                        @foreach(Digital::IDEA_HUB_ROOMS as $room => $roomLabel)
+                            <td class="p-2">
+                            @if(array_key_exists($item, Digital::ideaHubItems($room)))
+                                <input type="number" min="0" max="100000" step="1" name="ideaHubEquipment[{{ $room }}][{{ $item }}]" value="{{ $hubEquipment[$room][$item] }}" x-model="hubEquipment.{{ $room }}.{{ $item }}" :required="ideaHubState === 'yes'" :disabled="ideaHubState !== 'yes'" aria-label="{{ $roomLabel }} — {{ $itemLabel }}" class="zems-input min-w-[90px]">
+                                @error("ideaHubEquipment.$room.$item")<p class="text-xs text-rose-700 mt-1">{{ $message }}</p>@enderror
+                            @else<span class="text-slate-400">Not applicable</span>@endif
+                            </td>
+                        @endforeach
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <p class="font-semibold text-slate-700" aria-live="polite">Total Idea Hub boards: <output x-text="Number(hubEquipment.delivery.boards || 0) + Number(hubEquipment.receiving.boards || 0)">{{ $report?->ideaHubBoardCount() ?? 'Not yet counted' }}</output></p>
         </section>
 
         <section class="zems-card-base p-4 sm:p-6 space-y-5" aria-labelledby="network-heading">
