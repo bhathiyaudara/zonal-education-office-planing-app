@@ -113,6 +113,66 @@ class StudentCensusService
         return self::loadJson('students_census_2025.json');
     }
 
+    public static function enrollmentYear(\Illuminate\Http\Request $request): string
+    {
+        $data = $request->validate(['academic_year' => ['nullable', 'regex:/^\d{4}(\/\d{4})?$/']]);
+        return $data['academic_year'] ?? now()->format('Y');
+    }
+
+    public static function schoolCensusRecord(School $school): ?array
+    {
+        foreach (self::getSchoolsCensus() as $record) {
+            if ($school->censusNo && str_pad((string) $record['census_no'], 5, '0', STR_PAD_LEFT) === str_pad((string) $school->censusNo, 5, '0', STR_PAD_LEFT)) return $record;
+            if (!$school->censusNo && mb_strtolower(trim($record['name_en'] ?? '')) === mb_strtolower(trim($school->name))) return $record;
+        }
+        return null;
+    }
+
+    /** One year's saved enrollment is authoritative, including explicit zeroes. */
+    public static function enrollmentSnapshot(School $school, string $year): array
+    {
+        $rows = $school->studentCounts->where('academicYear', $year);
+        $allowed = $school->gradeRange();
+        $grades = [];
+        // Resolve legacy duplicate grade labels by the most recently saved row.
+        foreach ($rows->sortBy(fn ($row) => (string) $row->updatedAt) as $row) {
+            $label = trim((string) $row->grade);
+            if (strcasecmp($label, 'Special Education') === 0) {
+                $key = 'Special Education';
+            } else {
+                if (!preg_match('/^(?:Grade\s*)?(\d{1,2})$/i', $label, $match)) continue;
+                $grade = (int) $match[1];
+                if (!in_array($grade, $allowed, true)) continue;
+                $key = "Grade $grade";
+            }
+            $grades[$key] = ['male' => (int) $row->maleCount, 'female' => (int) $row->femaleCount,
+                'total' => (int) $row->maleCount + (int) $row->femaleCount, 'classes' => (int) $row->classCount];
+        }
+        $source = $rows->isNotEmpty() ? 'School submission' : 'Not yet reported';
+        if ($rows->isEmpty() && $year === '2025' && ($census = self::schoolCensusRecord($school))) {
+            foreach ($census['grades'] ?? [] as $label => $counts) {
+                if ($label === 'Special Education' || (preg_match('/^Grade\s*(\d+)$/i', $label, $match) && in_array((int) $match[1], $allowed, true))) {
+                    $male = (int) ($counts['male'] ?? 0);
+                    $female = (int) ($counts['female'] ?? 0);
+                    $key = $label === 'Special Education' ? $label : 'Grade '.(int) $match[1];
+                    $grades[$key] = ['male' => $male, 'female' => $female, 'total' => $male + $female, 'classes' => (int) ($counts['classes'] ?? 0)];
+                }
+            }
+            $source = '2025 census';
+        }
+        $result = ['grades' => $grades, 'source' => $source, 'reported' => $source !== 'Not yet reported',
+            'totalMale' => array_sum(array_column($grades, 'male')), 'totalFemale' => array_sum(array_column($grades, 'female')),
+            'totalClasses' => array_sum(array_column($grades, 'classes'))];
+        $result['totalStudents'] = $result['totalMale'] + $result['totalFemale'];
+        foreach (['primary' => [1, 5], 'secondary' => [6, 11], 'collegiate' => [12, 13]] as $section => [$start, $end]) {
+            $sectionGrades = array_intersect_key($grades, array_flip(array_map(fn ($g) => "Grade $g", range($start, $end))));
+            $result[$section.'_total'] = array_sum(array_column($sectionGrades, 'total'));
+            $result[$section.'_classes'] = array_sum(array_column($sectionGrades, 'classes'));
+        }
+        $result['special_ed'] = $grades['Special Education']['total'] ?? 0;
+        return $result;
+    }
+
     /**
      * Get Pirivena census data.
      */

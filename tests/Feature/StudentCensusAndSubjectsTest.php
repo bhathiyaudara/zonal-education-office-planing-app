@@ -128,6 +128,82 @@ class StudentCensusAndSubjectsTest extends TestCase
         $this->assertEquals(45, $kpis['totalSchools']);
     }
 
+    public function test_school_submitted_counts_drive_current_year_overview_cards_grades_and_csv(): void
+    {
+        $year = date('Y');
+        $school = School::create(['id' => 'submitted', 'name' => 'Submitted School', 'censusNo' => '04119', 'eduDivision' => 'Wilgamuwa', 'gradeStart' => 1, 'gradeEnd' => 13]);
+        $zero = School::create(['id' => 'zero', 'name' => 'Zero School', 'censusNo' => '04118', 'eduDivision' => 'Laggala', 'gradeStart' => 1, 'gradeEnd' => 5]);
+        School::create(['id' => 'missing', 'name' => 'Missing School', 'censusNo' => '04143', 'eduDivision' => 'Laggala']);
+        \App\Models\StudentCount::create(['schoolId' => $school->id, 'grade' => 'Grade 1', 'academicYear' => '2025', 'maleCount' => 900, 'femaleCount' => 800]);
+        $this->actingAs(new User(['id' => 'school-admin', 'role' => User::ROLE_SCHOOL_ADMIN, 'schoolId' => $school->id]));
+        $this->put(route('school.students.update'), ['counts' => [
+            ['grade' => 'Grade 1', 'maleCount' => 3, 'femaleCount' => 4, 'classCount' => 1],
+            ['grade' => 'Grade 6', 'maleCount' => 5, 'femaleCount' => 6, 'classCount' => 2],
+            ['grade' => 'Grade 12', 'maleCount' => 2, 'femaleCount' => 1, 'classCount' => 1],
+        ]])->assertSessionHasNoErrors();
+        \App\Models\StudentCount::create(['schoolId' => $zero->id, 'grade' => 'Grade 1', 'academicYear' => $year, 'maleCount' => 0, 'femaleCount' => 0, 'classCount' => 0]);
+        \App\Models\StudentCount::create(['schoolId' => $zero->id, 'grade' => 'Grade 13', 'academicYear' => $year, 'maleCount' => 999, 'femaleCount' => 999]);
+        $response = $this->actingAs($this->zonalAdmin)->get(route('zonal.schools.students'))->assertOk();
+        $this->assertSame($year, $response->viewData('academicYear'));
+        $rows = $response->viewData('schoolsData')->keyBy('id');
+        $this->assertSame(21, $rows['submitted']['totalStudents']);
+        $this->assertSame(7, $rows['submitted']['primary_total']);
+        $this->assertSame(11, $rows['submitted']['secondary_total']);
+        $this->assertSame(3, $rows['submitted']['collegiate_total']);
+        $this->assertSame(11, $rows['submitted']['grades']['Grade 6']['total']);
+        $this->assertSame(0, $rows['zero']['totalStudents']);
+        $this->assertTrue($rows['zero']['reported']);
+        $this->assertFalse($rows['missing']['reported']);
+        $this->assertSame(0, $rows['missing']['totalStudents']);
+        $this->assertEquals(21, $response->viewData('kpis')['totalStudents']);
+        $this->assertEquals(10, $response->viewData('kpis')['totalMale']);
+        $this->assertEquals(11, $response->viewData('kpis')['totalFemale']);
+        $this->assertEquals(4, $response->viewData('kpis')['totalClasses']);
+        $this->assertEquals(0, $response->viewData('laggalaStudents'));
+        $csv = $this->get(route('zonal.schools.students.export', ['ids' => $school->id]))->assertOk()->streamedContent();
+        $csvRows = array_map('str_getcsv', explode("\n", trim(ltrim($csv, "\xEF\xBB\xBF"))));
+        $export = array_combine($csvRows[0], $csvRows[1]);
+        $this->assertSame($year, $export['Academic Year']);
+        $this->assertSame('21', $export['Total Enrolled Students']);
+        $this->assertSame('7', $export['Grade 1 Total']);
+        $this->assertSame('11', $export['Grade 6 Total']);
+    }
+
+    public function test_enrollment_years_do_not_mix_and_duplicate_grade_labels_do_not_double_count(): void
+    {
+        $year = date('Y');
+        $school = School::create(['id' => 'partial', 'name' => 'Partial School', 'censusNo' => '04119']);
+        foreach ([['1', $year, 9, '2026-01-01'], ['Grade 1', $year, 0, '2026-12-01'], ['Grade 6', '2025', 100, '2025-01-01']] as [$grade, $rowYear, $count, $updated]) {
+            \App\Models\StudentCount::create(['schoolId' => $school->id, 'grade' => $grade, 'academicYear' => $rowYear, 'maleCount' => $count, 'femaleCount' => 0, 'updatedAt' => $updated]);
+        }
+        $this->actingAs($this->zonalAdmin);
+        $current = $this->get(route('zonal.schools.students'))->assertOk()->viewData('schoolsData')->first();
+        $this->assertSame(0, $current['totalStudents']);
+        $this->assertSame(0, $current['grades']['Grade 1']['total']);
+        $this->assertArrayNotHasKey('Grade 6', $current['grades']);
+        $historical = $this->get(route('zonal.schools.students', ['academic_year' => '2025']))->assertOk()->viewData('schoolsData')->first();
+        $this->assertSame(100, $historical['totalStudents']);
+        $this->assertSame('School submission', $historical['source']);
+        $this->get(route('zonal.schools.students', ['academic_year' => 'not-a-year']))->assertRedirect()->assertSessionHasErrors('academic_year');
+    }
+
+    public function test_submitted_zeroes_override_historical_census_and_special_education_is_counted(): void
+    {
+        $school = School::create(['id' => 'historical-zero', 'name' => 'Historical Zero', 'censusNo' => '04143']);
+        \App\Models\StudentCount::create(['schoolId' => $school->id, 'grade' => 'Grade 6', 'academicYear' => '2025', 'maleCount' => 0, 'femaleCount' => 0]);
+        $this->actingAs($this->zonalAdmin);
+        $historical = $this->get(route('zonal.schools.students', ['academic_year' => '2025']))->assertOk()->viewData('schoolsData')->first();
+        $this->assertSame(0, $historical['totalStudents']);
+        $this->assertSame('School submission', $historical['source']);
+        foreach ([['Grade 1', 2, 3], ['Special Education', 1, 2]] as [$grade, $male, $female]) {
+            \App\Models\StudentCount::create(['schoolId' => $school->id, 'grade' => $grade, 'academicYear' => date('Y'), 'maleCount' => $male, 'femaleCount' => $female, 'classCount' => 1]);
+        }
+        $response = $this->get(route('zonal.schools.students'))->assertOk();
+        $this->assertSame(8, $response->viewData('schoolsData')->first()['totalStudents']);
+        $this->assertEquals(3, $response->viewData('kpis')['specialEdStudents']);
+        $this->assertEquals(2, $response->viewData('kpis')['totalClasses']);
+    }
+
     public function test_ol_and_al_subjects_loaded_with_translations(): void
     {
         $ol = StudentCensusService::getOlSubjects();

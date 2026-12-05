@@ -142,93 +142,38 @@ class SchoolController extends Controller
 
     public function studentOverview(Request $request)
     {
-        $academicYear = $request->get('academic_year', '2025');
-
-        // Retrieve Zonal High-level KPIs & Subject data from StudentCensusService
-        $kpis = StudentCensusService::getZonalKPIs();
-        $schoolsCensus = StudentCensusService::getSchoolsCensus();
+        $academicYear = StudentCensusService::enrollmentYear($request);
         $olSubjects = StudentCensusService::getOlSubjects();
         $alSubjects = StudentCensusService::getAlSubjects();
         $alStreams = StudentCensusService::getAlStreams();
         $pirivenas = StudentCensusService::getPirivenaCensus();
-
-        $censusByNo = collect($schoolsCensus)->keyBy('census_no');
-
-        // Query active schools from database
-        $schools = School::with([
-                'studentCounts' => fn($q) => $q->whereIn('academicYear', [$academicYear, '2025', '2026']),
-            ])
-            ->where('isActive', true)
-            ->orderBy('name')
-            ->get();
-
-        // Compute per-school aggregates
-        $schoolsData = $schools->map(function ($school) use ($censusByNo, $schoolsCensus, $academicYear) {
-            $cData = $censusByNo->get($school->censusNo)
-                ?: $censusByNo->get(str_pad($school->censusNo ?? '', 5, '0', STR_PAD_LEFT));
-
-            if (!$cData && $school->name) {
-                $cleanName = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $school->name));
-                foreach ($schoolsCensus as $scItem) {
-                    $cleanCName = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $scItem['name_en'] ?? ''));
-                    if ($cleanName === $cleanCName || str_contains($cleanName, $cleanCName) || str_contains($cleanCName, $cleanName)) {
-                        $cData = $scItem;
-                        break;
-                    }
-                }
-            }
-
-            $sc = $school->studentCounts->where('academicYear', $academicYear);
-            if ($sc->isEmpty()) {
-                $sc = $school->studentCounts->where('academicYear', '2025');
-            }
-
-            $totalMale = $sc->sum('maleCount');
-            $totalFemale = $sc->sum('femaleCount');
-            $totalClasses = $sc->sum('classCount');
-
-            if ($totalMale + $totalFemale == 0 && $cData) {
-                $totalMale = $cData['grand_total']['male'] ?? 0;
-                $totalFemale = $cData['grand_total']['female'] ?? 0;
-                $totalClasses = $cData['total_classes'] ?? 0;
-            }
-
-            return [
-                'id' => $school->id,
-                'name' => $school->name,
-                'name_si' => $school->nameSinhala ?: ($cData['name_si'] ?? ''),
-                'censusNo' => $school->censusNo ?? '',
-                'schoolType' => $school->schoolType ?? 'N/A',
-                'eduDivision' => $school->eduDivision ?? ($cData['division'] ?? 'N/A'),
-                'difficultyCategory' => $school->difficultyCategory ?? null,
-                'dsDivision' => $school->dsDivision ?? null,
-                'gnDivision' => $school->gnDivision ?? null,
-                'landArea' => $school->landArea ?? null,
-                'category' => $cData['grand_total']['category'] ?? '',
-                'notes' => $cData['grand_total']['notes'] ?? '',
-                'totalStudents' => $totalMale + $totalFemale,
-                'totalMale' => $totalMale,
-                'totalFemale' => $totalFemale,
-                'totalClasses' => $totalClasses,
-                'primary_total' => $cData['primary_total']['total'] ?? 0,
-                'primary_classes' => $cData['primary_total']['classes'] ?? 0,
-                'secondary_total' => $cData['secondary_total']['total'] ?? 0,
-                'secondary_classes' => $cData['secondary_total']['classes'] ?? 0,
-                'collegiate_total' => $cData['collegiate_total']['total'] ?? 0,
-                'collegiate_classes' => $cData['collegiate_total']['classes'] ?? 0,
-                'special_ed' => $cData['special_ed']['total'] ?? 0,
-                'grades' => $cData['grades'] ?? [],
-            ];
+        $schools = School::with(['studentCounts' => fn ($q) => $q->where('academicYear', $academicYear)])
+            ->where('isActive', true)->orderBy('name')->get();
+        $schoolsData = $schools->map(function ($school) use ($academicYear) {
+            return array_merge([
+                'id' => $school->id, 'name' => $school->name, 'name_si' => $school->nameSinhala ?? '',
+                'censusNo' => $school->censusNo ?? '', 'schoolType' => $school->schoolType ?? 'N/A',
+                'eduDivision' => $school->eduDivision ?? 'N/A', 'difficultyCategory' => $school->difficultyCategory,
+                'dsDivision' => $school->dsDivision, 'gnDivision' => $school->gnDivision, 'landArea' => $school->landArea,
+                'category' => $school->category ?? '', 'notes' => '',
+            ], StudentCensusService::enrollmentSnapshot($school, $academicYear));
         });
-
-        // Zone-level aggregates (Fallback to KPIs if DB counts not yet fully hydrated)
-        $totalStudents = $schoolsData->sum('totalStudents') ?: $kpis['totalStudents'];
-        $totalMale = $schoolsData->sum('totalMale') ?: $kpis['totalMale'];
-        $totalFemale = $schoolsData->sum('totalFemale') ?: $kpis['totalFemale'];
-        $totalSchools = $schoolsData->count() ?: $kpis['totalSchools'];
-
-        $wilgamuwaStudents = $schoolsData->where('eduDivision', 'Wilgamuwa')->sum('totalStudents') ?: $kpis['wilgamuwaStudents'];
-        $laggalaStudents = $schoolsData->where('eduDivision', 'Laggala')->sum('totalStudents') ?: $kpis['laggalaStudents'];
+        $totalStudents = $schoolsData->sum('totalStudents');
+        $totalMale = $schoolsData->sum('totalMale');
+        $totalFemale = $schoolsData->sum('totalFemale');
+        $totalSchools = $schoolsData->count();
+        $wilgamuwaStudents = $schoolsData->where('eduDivision', 'Wilgamuwa')->sum('totalStudents');
+        $laggalaStudents = $schoolsData->where('eduDivision', 'Laggala')->sum('totalStudents');
+        $kpis = array_merge(StudentCensusService::getZonalKPIs(), [
+            'totalStudents' => $totalStudents, 'totalMale' => $totalMale, 'totalFemale' => $totalFemale,
+            'totalSchools' => $totalSchools, 'totalClasses' => $schoolsData->sum('totalClasses'),
+            'primaryStudents' => $schoolsData->sum('primary_total'), 'secondaryStudents' => $schoolsData->sum('secondary_total'),
+            'collegiateStudents' => $schoolsData->sum('collegiate_total'), 'specialEdStudents' => $schoolsData->sum('special_ed'),
+            'primaryClasses' => $schoolsData->sum('primary_classes'), 'secondaryClasses' => $schoolsData->sum('secondary_classes'),
+            'collegiateClasses' => $schoolsData->sum('collegiate_classes'),
+        ]);
+        $availableYears = StudentCount::query()->distinct()->pluck('academicYear')->push(now()->format('Y'))->push('2025')->push($academicYear)->unique()->sortDesc()->values();
+        $reportedSchools = $schoolsData->where('reported', true)->count();
 
         $allSchools = School::where('isActive', true)->orderBy('name')->get(['id', 'name', 'nameSinhala', 'censusNo', 'schoolType']);
         $availableOlSubjects = StudentCensusService::getAvailableOlSubjects();
@@ -239,7 +184,7 @@ class SchoolController extends Controller
         return view('dashboard.zonal.schools.student-overview', compact(
             'schoolsData', 'academicYear', 'totalStudents', 'totalMale',
             'totalFemale', 'totalSchools', 'wilgamuwaStudents', 'laggalaStudents',
-            'kpis', 'olSubjects', 'alSubjects', 'alStreams', 'pirivenas',
+            'kpis', 'availableYears', 'reportedSchools', 'olSubjects', 'alSubjects', 'alStreams', 'pirivenas',
             'allSchools', 'availableOlSubjects', 'availableAlSubjects', 'availableAlStreams', 'censusToKey'
         ));
     }
@@ -376,19 +321,10 @@ class SchoolController extends Controller
             return ExportService::exportAlStreamsMatrix($streamData);
         }
 
-        $currentYear = date('Y');
-        $fallbackYear = $currentYear . '/' . ($currentYear + 1);
-        $academicYear = $request->get('academic_year') ?: (
-            StudentCount::where('academicYear', '2025')->exists() ? '2025' : $fallbackYear
-        );
-
+        $academicYear = StudentCensusService::enrollmentYear($request);
         $query = School::with([
-                'studentCounts' => fn($q) => $q->whereIn('academicYear', [$academicYear, $fallbackYear, '2025', '2026']),
-                'sanitation',
-                'buildings'
-            ])
-            ->where('isActive', true)
-            ->orderBy('name');
+                'studentCounts' => fn ($q) => $q->where('academicYear', $academicYear), 'sanitation', 'buildings'
+            ])->where('isActive', true)->orderBy('name');
 
         if ($request->filled('ids')) {
             $ids = is_array($request->get('ids')) ? $request->get('ids') : explode(',', $request->get('ids'));

@@ -15,7 +15,7 @@
             <div>
                 <div class="flex items-center gap-2 flex-wrap">
                     <h1 class="zems-header-title text-xl md:text-2xl font-black tracking-tight">Student & Subject Analytics</h1>
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-white/20 text-white border border-white/20">{{ $academicYear }} Census</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-white/20 text-white border border-white/20">{{ $academicYear }} Enrollment</span>
                 </div>
                 <p class="zems-header-subtitle text-xs md:text-sm">Comprehensive enrollment breakdown, O/L & A/L subjects matrix, streams & pirivena data</p>
             </div>
@@ -72,6 +72,12 @@
         </div>
     </div>
 
+    <form method="GET" action="{{ route('zonal.schools.students') }}" class="zems-card-base p-4 flex flex-wrap items-end gap-4">
+        <div><label for="enrollment-year" class="zems-input-label">Enrollment academic year</label><select id="enrollment-year" name="academic_year" class="zems-input">@foreach($availableYears as $year)<option value="{{ $year }}" @selected((string) $year === $academicYear)>{{ $year }}</option>@endforeach</select></div>
+        <button type="submit" class="zems-btn-primary">View year</button>
+        <p class="text-sm text-slate-600">{{ $reportedSchools }} / {{ $totalSchools }} active schools have enrollment data for {{ $academicYear }}. Current-year counts come from school submissions. Subject and Pirivena panels retain their existing census datasets.</p>
+    </form>
+
     {{-- Top Zonal KPI Summary Cards --}}
     <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {{-- Total Enrolled --}}
@@ -108,27 +114,27 @@
         <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between">
             <div>
                 <p class="text-[10px] font-black uppercase text-emerald-600 tracking-wider">Primary (1 - 5)</p>
-                <h2 class="text-xl md:text-2xl font-black text-slate-900 mt-1">{{ number_format($kpis['primaryStudents'] ?? 4153) }}</h2>
+                <h2 class="text-xl md:text-2xl font-black text-slate-900 mt-1">{{ number_format($kpis['primaryStudents']) }}</h2>
             </div>
-            <p class="text-[11px] text-slate-500 font-medium mt-2">230 Classes</p>
+            <p class="text-[11px] text-slate-500 font-medium mt-2">{{ $kpis['primaryClasses'] }} Classes</p>
         </div>
 
         {{-- Secondary (6-11) --}}
         <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between">
             <div>
                 <p class="text-[10px] font-black uppercase text-cyan-600 tracking-wider">Secondary (6 - 11)</p>
-                <h2 class="text-xl md:text-2xl font-black text-slate-900 mt-1">{{ number_format($kpis['secondaryStudents'] ?? 4768) }}</h2>
+                <h2 class="text-xl md:text-2xl font-black text-slate-900 mt-1">{{ number_format($kpis['secondaryStudents']) }}</h2>
             </div>
-            <p class="text-[11px] text-slate-500 font-medium mt-2">168 Classes</p>
+            <p class="text-[11px] text-slate-500 font-medium mt-2">{{ $kpis['secondaryClasses'] }} Classes</p>
         </div>
 
         {{-- Collegiate A/L (12-13) --}}
         <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between">
             <div>
                 <p class="text-[10px] font-black uppercase text-purple-600 tracking-wider">Collegiate (12 - 13)</p>
-                <h2 class="text-xl md:text-2xl font-black text-slate-900 mt-1">{{ number_format($kpis['collegiateStudents'] ?? 759) }}</h2>
+                <h2 class="text-xl md:text-2xl font-black text-slate-900 mt-1">{{ number_format($kpis['collegiateStudents']) }}</h2>
             </div>
-            <p class="text-[11px] text-slate-500 font-medium mt-2">29 Classes (8 Schools)</p>
+            <p class="text-[11px] text-slate-500 font-medium mt-2">{{ $kpis['collegiateClasses'] }} Classes</p>
         </div>
 
         {{-- Pirivenas & Special Ed --}}
@@ -271,7 +277,7 @@
                                 <div>
                                     <div class="flex items-center gap-1.5">
                                         <a href="{{ route('zonal.schools.show', $school['id']) }}" class="font-bold text-slate-900 hover:text-blue-600 leading-tight">
-                                            {{ $school['name'] }}
+                                            {{ $school['name'] }}<span class="block text-[10px] font-medium text-slate-500">{{ $school['source'] }}</span>
                                         </a>
                                     </div>
                                     @if(!empty($school['name_si']))
@@ -314,7 +320,7 @@
 
                             <td class="zems-table-td text-center font-bold text-blue-600">{{ number_format($school['totalMale']) }}</td>
                             <td class="zems-table-td text-center font-bold text-pink-600">{{ number_format($school['totalFemale']) }}</td>
-                            <td class="zems-table-td text-center font-semibold text-slate-600">{{ $school['totalClasses'] ?: '-' }}</td>
+                            <td class="zems-table-td text-center font-semibold text-slate-600">{{ $school['reported'] ? $school['totalClasses'] : '—' }}</td>
                             <td class="zems-table-td text-center">
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-black bg-slate-900 text-white">
                                     {{ number_format($school['totalStudents']) }}
