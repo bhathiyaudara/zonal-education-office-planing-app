@@ -339,6 +339,21 @@
                         </tr>
                         @endforelse
                     </tbody>
+                    <tfoot id="enrollment-totals" class="bg-slate-100 font-bold text-slate-900">
+                        <tr>
+                            <th colspan="3" scope="row" class="px-4 py-4 text-left" x-text="'Filtered totals (' + enrollmentTotals.schools + ' schools)'">Enrollment totals</th>
+                            @foreach(['primary_total', 'secondary_total', 'collegiate_total', 'special_ed'] as $totalKey)
+                                <td class="px-3 py-4 text-center" x-show="viewMode === 'summary' || viewMode === 'all'" x-text="enrollmentTotals.{{ $totalKey }}.toLocaleString('en-US')"></td>
+                            @endforeach
+                            @for($grade = 1; $grade <= 13; $grade++)
+                                <td data-grade="{{ $grade }}" class="px-3 py-4 text-center" x-show="viewMode === 'detailed' || viewMode === 'all'" x-text="enrollmentTotals.grades['Grade {{ $grade }}'].toLocaleString('en-US')"></td>
+                            @endfor
+                            @foreach(['totalMale', 'totalFemale', 'totalClasses', 'totalStudents'] as $totalKey)
+                                <td class="px-3 py-4 text-center" x-text="enrollmentTotals.{{ $totalKey }}.toLocaleString('en-US')"></td>
+                            @endforeach
+                            <td></td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>
@@ -967,6 +982,22 @@ function studentOverviewApp() {
         alMode: 'total',
         exportOpen: false,
         censusMap: @js($censusToKey ?? []),
+        enrollmentRows: @js($schoolsData->values()),
+        get enrollmentTotals() {
+            const totals = { schools: 0, grades: {}, primary_total: 0, secondary_total: 0, collegiate_total: 0, special_ed: 0, totalMale: 0, totalFemale: 0, totalClasses: 0, totalStudents: 0 };
+            for (let grade = 1; grade <= 13; grade++) totals.grades['Grade ' + grade] = 0;
+            for (const school of this.enrollmentRows) {
+                if (!this.matchesSchool(school.name, school.censusNo, school.eduDivision, school.category)) continue;
+                totals.schools++;
+                for (const key of ['primary_total', 'secondary_total', 'collegiate_total', 'special_ed', 'totalMale', 'totalFemale', 'totalClasses', 'totalStudents']) {
+                    totals[key] += Number(school[key] || 0);
+                }
+                for (let grade = 1; grade <= 13; grade++) {
+                    totals.grades['Grade ' + grade] += Number(school.grades?.['Grade ' + grade]?.total || 0);
+                }
+            }
+            return totals;
+        },
 
         // Modal State
         showModal: false,

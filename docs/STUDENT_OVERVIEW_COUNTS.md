@@ -9,3 +9,5 @@ Grade labels such as `1` and `Grade 1` are normalized. If both exist, the most r
 Each school row displays its source, and the page shows data coverage for the selected year. Existing O/L, A/L, stream and Pirivena census panels retain their original dataset behavior and are identified as separate from current enrollment data. No student submissions or database schema are changed by this correction.
 
 Regression tests save counts through the school-admin endpoint, then verify the zonal overview and CSV, historical-year selection, partial submissions, true zeroes, normalized grade duplicates, configured grade ranges and Special Education.
+
+The main dashboard for zonal and super administrators uses the same active-school enrollment snapshots. Its student card identifies the academic year and reporting coverage and links to the matching overview. The enrollment table footer totals each grade, section, gender, class count and overall enrollment for the schools matching the current search, division and grade-range filters. Footer columns follow Summary, Detailed and All views.

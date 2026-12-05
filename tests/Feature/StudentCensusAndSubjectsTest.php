@@ -115,6 +115,38 @@ class StudentCensusAndSubjectsTest extends TestCase
         ]);
     }
 
+    public function test_admin_dashboards_match_overview_and_ignore_inactive_or_duplicate_counts(): void
+    {
+        $year = now()->format('Y');
+        $school = School::create(['id' => 'dashboard-active', 'name' => 'Active School', 'gradeStart' => 1, 'gradeEnd' => 5]);
+        $inactive = School::create(['id' => 'dashboard-inactive', 'name' => 'Inactive School', 'isActive' => false]);
+        foreach ([
+            [$school->id, '1', $year, 100, '2026-01-01'],
+            [$school->id, 'Grade 1', $year, 7, '2026-12-01'],
+            [$school->id, 'Grade 13', $year, 999, '2026-12-01'],
+            [$school->id, 'Special Education', $year, 3, '2026-12-01'],
+            [$school->id, 'Grade 1', '2025', 20, '2025-01-01'],
+            [$inactive->id, 'Grade 1', $year, 999, '2026-12-01'],
+        ] as [$schoolId, $grade, $rowYear, $count, $updated]) {
+            \App\Models\StudentCount::create(['schoolId' => $schoolId, 'grade' => $grade, 'academicYear' => $rowYear, 'maleCount' => $count, 'femaleCount' => 0, 'updatedAt' => $updated]);
+        }
+        foreach ([User::ROLE_ZONAL_ADMIN, User::ROLE_SUPER_ADMIN] as $role) {
+            $this->zonalAdmin->role = $role;
+            $this->actingAs($this->zonalAdmin);
+            $overview = $this->get(route('zonal.schools.students'))->assertOk();
+            $dashboard = $this->get(route('dashboard'))->assertOk();
+            $this->assertEquals(10, $dashboard->viewData('totalStudents'));
+            $this->assertEquals($overview->viewData('totalStudents'), $dashboard->viewData('totalStudents'));
+            $this->assertSame(1, $dashboard->viewData('reportedSchools'));
+            $this->assertSame(1, $dashboard->viewData('activeSchools'));
+            $this->get(route('dashboard', ['academic_year' => '2025']))->assertOk()->assertViewHas('totalStudents', 20);
+            $overview->assertSee('id="enrollment-totals"', false);
+            for ($grade = 1; $grade <= 13; $grade++) {
+                $overview->assertSee('data-grade="'.$grade.'"', false);
+            }
+        }
+    }
+
     public function test_student_census_service_returns_accurate_kpis(): void
     {
         $kpis = StudentCensusService::getZonalKPIs();

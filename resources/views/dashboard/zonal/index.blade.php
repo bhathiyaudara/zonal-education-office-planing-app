@@ -32,7 +32,7 @@
             ['title' => 'Total Teachers', 'value' => $teacherCount, 'icon' => 'users', 'gradient' => 'from-blue-500 to-blue-600', 'link' => route('zonal.teachers')],
             ['title' => 'Total Schools', 'value' => $schoolCount, 'icon' => 'school', 'gradient' => 'from-emerald-500 to-emerald-600', 'link' => route('zonal.schools')],
             ['title' => 'Total Subjects', 'value' => $subjectCount, 'icon' => 'book-open', 'gradient' => 'from-amber-500 to-orange-500', 'link' => route('zonal.subjects')],
-            ['title' => 'Total Students', 'value' => number_format($totalStudents), 'icon' => 'students', 'gradient' => 'from-violet-500 to-purple-600', 'link' => '#'],
+            ['title' => 'Total Students', 'value' => number_format($totalStudents), 'icon' => 'students', 'gradient' => 'from-violet-500 to-purple-600', 'link' => route('zonal.schools.students', ['academic_year' => $academicYear])],
         ];
         @endphp
 
@@ -52,6 +52,9 @@
                 </div>
                 <p class="text-sm font-semibold text-slate-500">{{ $stat['title'] }}</p>
                 <p class="text-3xl font-black text-slate-900 mt-1">{{ $stat['value'] }}</p>
+                @if($stat['icon'] === 'students')
+                    <p class="text-xs text-slate-500 mt-2">{{ $academicYear }} enrollment · {{ $reportedSchools }} / {{ $activeSchools }} active schools reported</p>
+                @endif
             </div>
             <div class="absolute top-0 right-0 -translate-y-4 translate-x-4 w-24 h-24 bg-gradient-to-br {{ $stat['gradient'] }} rounded-full opacity-10 group-hover:scale-150 transition-transform duration-500"></div>
         </a>

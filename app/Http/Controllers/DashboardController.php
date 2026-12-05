@@ -3,41 +3,45 @@
 namespace App\Http\Controllers;
 
 use App\Models\School;
-use App\Models\StudentCount;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\StudentCensusService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $user = Auth::user();
 
         return match ($user->role) {
             User::ROLE_SUPER_ADMIN,
-            User::ROLE_ZONAL_ADMIN => $this->zonalDashboard(),
+            User::ROLE_ZONAL_ADMIN => $this->zonalDashboard($request),
             User::ROLE_SCHOOL_ADMIN => $this->schoolDashboard(),
             User::ROLE_TEACHER => $this->teacherDashboard(),
             default => abort(403),
         };
     }
 
-    private function zonalDashboard()
+    private function zonalDashboard(Request $request)
     {
         $teacherCount = Teacher::count();
         $schoolCount = School::count();
         $subjectCount = count(\App\Services\TeacherOptions::codes() ?: []);
 
-        $year = date('Y');
-        $studentAgg = StudentCount::where('academicYear', $year)
-            ->selectRaw('COALESCE(SUM(maleCount),0) as totalMale, COALESCE(SUM(femaleCount),0) as totalFemale')
-            ->first();
-        $totalStudents = ($studentAgg->totalMale ?? 0) + ($studentAgg->totalFemale ?? 0);
+        $academicYear = StudentCensusService::enrollmentYear($request);
+        $enrollment = School::where('isActive', true)
+            ->with(['studentCounts' => fn ($query) => $query->where('academicYear', $academicYear)])
+            ->get()
+            ->map(fn ($school) => StudentCensusService::enrollmentSnapshot($school, $academicYear));
+        $totalStudents = $enrollment->sum('totalStudents');
+        $reportedSchools = $enrollment->where('reported', true)->count();
+        $activeSchools = $enrollment->count();
 
         return view('dashboard.zonal.index', compact(
-            'teacherCount', 'schoolCount', 'subjectCount', 'totalStudents'
+            'teacherCount', 'schoolCount', 'subjectCount', 'totalStudents',
+            'academicYear', 'reportedSchools', 'activeSchools'
         ));
     }
 
